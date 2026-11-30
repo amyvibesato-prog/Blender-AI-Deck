@@ -1,0 +1,6 @@
+{
+  "name": "Blender AI Deck",
+  "description": "Компактна панель керування для робочого процесу LLM ↔ MCP ↔ Blender.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

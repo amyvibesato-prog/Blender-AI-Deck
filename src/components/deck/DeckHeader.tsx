@@ -1,0 +1,169 @@
+import React from 'react';
+import { Minimize2, Pin } from 'lucide-react';
+import type { BridgeMode, DeckTab } from '../../types';
+import { BrandLogo } from '../ui/BrandLogo';
+import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
+
+interface DeckHeaderProps {
+  bridgeMode: BridgeMode;
+  dryRun: boolean;
+  alwaysOnTop: boolean;
+  activeTab: DeckTab;
+  onBridgeModeChange: (mode: BridgeMode) => void;
+  onToggleDryRun: () => void;
+  onTogglePin: () => void;
+  onCollapseToHud: () => void;
+  onTabChange: (tab: DeckTab) => void;
+}
+
+const BRIDGE_OPTIONS: CustomSelectOption<BridgeMode>[] = [
+  {
+    value: 'mock',
+    label: 'Mock Міст',
+    description: 'Локальна пісочниця без Blender',
+  },
+  {
+    value: 'websocket',
+    label: 'WebSocket',
+    description: 'ws://127.0.0.1:8765 (Етап 5)',
+  },
+];
+
+const NAV_TABS: { id: DeckTab; label: string }[] = [
+  { id: 'feed', label: 'Потік' },
+  { id: 'context', label: 'Контекст' },
+  { id: 'history', label: 'Історія' },
+  { id: 'macros', label: 'Макроси' },
+  { id: 'bridge', label: 'Міст' },
+];
+
+export const DeckHeader: React.FC<DeckHeaderProps> = ({
+  bridgeMode,
+  dryRun,
+  alwaysOnTop,
+  activeTab,
+  onBridgeModeChange,
+  onToggleDryRun,
+  onTogglePin,
+  onCollapseToHud,
+  onTabChange,
+}) => {
+  return (
+    <header className="bg-[#13161D] border-b border-[#262C3A] shrink-0">
+      {/* Top utility bar */}
+      <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        {/* Brand */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <BrandLogo className="w-6 h-6 shrink-0" />
+          <h1 className="text-[15px] font-semibold tracking-tight text-[#F3F5F9] whitespace-nowrap">
+            Blender AI Deck
+          </h1>
+        </div>
+
+        {/* Right controls */}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <CustomSelect<BridgeMode>
+            value={bridgeMode}
+            options={BRIDGE_OPTIONS}
+            onChange={onBridgeModeChange}
+            ariaLabel="Режим мосту MCP"
+            className="w-[144px]"
+          />
+
+          {/* Dry Run toggle */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={dryRun}
+            onClick={onToggleDryRun}
+            title="У режимі Dry Run кроки лише перевіряються без змін сцени"
+            className="inline-flex items-center gap-2 h-8 px-2 rounded-md hover:bg-[#1A1F29] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 whitespace-nowrap shrink-0"
+          >
+            <span
+              className={`relative inline-flex w-8 h-4.5 items-center rounded-full transition-colors ${
+                dryRun ? 'bg-[#F59E0B]' : 'bg-[#2A3142]'
+              }`}
+            >
+              <span
+                className={`inline-block w-3.5 h-3.5 rounded-full bg-white shadow-sm transform transition-transform duration-150 ${
+                  dryRun ? 'translate-x-4' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+            <span
+              className={`text-xs font-medium ${
+                dryRun ? 'text-[#FBBF24]' : 'text-[#CBD3E1]'
+              }`}
+            >
+              Dry Run
+            </span>
+          </button>
+
+          {/* Pin icon toggle button matching Compact HUD style */}
+          <button
+            type="button"
+            onClick={onTogglePin}
+            aria-pressed={alwaysOnTop}
+            title={
+              alwaysOnTop
+                ? 'Поверх усіх вікон увімкнено (Alt+P)'
+                : 'Закріпити поверх усіх вікон (Alt+P)'
+            }
+            aria-label="Поверх усіх вікон"
+            className={`w-8 h-8 rounded-md border flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 ${
+              alwaysOnTop
+                ? 'bg-[#F5792A] border-[#F5792A] text-[#0B0D11] hover:bg-[#FF883E]'
+                : 'bg-[#1A1F29] border-[#262C3A] text-[#CBD3E1] hover:text-white hover:bg-[#222836] hover:border-[#364055]'
+            }`}
+          >
+            <Pin className="w-3.5 h-3.5" />
+          </button>
+
+          <div className="w-px h-5 bg-[#262C3A]" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={onCollapseToHud}
+            title="Згорнути в компактний HUD (Alt+H)"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#E6EAF2] hover:bg-[#232938] hover:border-[#3A4459] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70"
+          >
+            <Minimize2 className="w-3.5 h-3.5 text-[#9EA8BC]" />
+            <span>Згорнути в HUD</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Navigation tabs */}
+      <nav
+        aria-label="Розділи панелі"
+        className="px-4 flex items-center gap-5 overflow-x-auto"
+      >
+        {NAV_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onTabChange(tab.id)}
+              className={`relative py-2 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:text-white ${
+                isActive
+                  ? 'text-[#F5792A]'
+                  : 'text-[#8C96AA] hover:text-[#D9DFE9]'
+              }`}
+            >
+              {tab.label}
+              {isActive && (
+                <span
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#F5792A] rounded-t"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+    </header>
+  );
+};
