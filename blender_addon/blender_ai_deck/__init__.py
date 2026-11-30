@@ -35,6 +35,45 @@ _active_cp_id: str | None = None
 _active_scope: dict = {"mode": "all", "enabledCollectionIds": [], "excludedObjectIds": []}
 
 
+def _build_scoped_digest(mats: bool | None = None, dims: bool | None = None) -> str:
+    """Build Scene Digest strictly respecting the active Scope set in Blender AI Deck."""
+    mode = _active_scope.get("mode", "all")
+    use_mats = _active_scope.get("includeMaterials", True) if mats is None else bool(mats)
+    use_dims = _active_scope.get("includeDimensions", True) if dims is None else bool(dims)
+    enabled_cids = set(_active_scope.get("enabledCollectionIds") or [])
+    excluded_oids = set(_active_scope.get("excludedObjectIds") or [])
+
+    snap = bl_kit.get_scene_snapshot(_revision)
+    col_names = {c["id"]: c["name"] for c in snap["collections"]}
+    lines = [f"# SCENE DIGEST (scope={mode}, rev={_revision})"]
+    included = 0
+
+    for obj in snap["objects"]:
+        if obj["id"] in excluded_oids:
+            continue
+        if mode == "selected" and not obj.get("selectedInViewport"):
+            continue
+        if mode == "collections" and enabled_cids and obj["collectionId"] not in enabled_cids:
+            continue
+
+        included += 1
+        cname = col_names.get(obj["collectionId"], "Scene")
+        loc = ",".join(f"{v:.2f}" for v in obj["location"])
+        parts = [f"- {obj['name']} [{obj['type']}] col={cname} pos=({loc})"]
+        if use_dims and obj["type"] == "MESH":
+            dim = ",".join(f"{v:.2f}" for v in obj["dimensions"])
+            parts.append(f"dim=({dim})")
+        if use_mats and obj.get("material"):
+            parts.append(f"mat={obj['material']}")
+        if obj["type"] == "LIGHT" and "energy" in obj:
+            parts.append(f"energy={obj['energy']:.0f}W")
+        lines.append(" ".join(parts))
+
+    if included == 0:
+        lines.append("(no objects match active Scope)")
+    return "\n".join(lines)
+
+
 def _get_checkpoint_dir() -> str:
     base = "D:\\BlenderAIDeckData\\checkpoints" if os.path.exists("D:\\") else os.path.join(
         bpy.utils.user_resource("DATAFILES"), "blender_ai_deck_checkpoints"
@@ -158,8 +197,19 @@ def _handle_request(req: dict) -> dict:
 
     if action == "set_scope":
         _active_scope = payload.get("config") or _active_scope
-        digest = bl_kit.scene_digest(scope=_active_scope.get("mode", "all"))
+        digest = _build_scoped_digest()
         return {"ok": True, "result": {"digest": digest, "snapshot": bl_kit.get_scene_snapshot(_revision)}}
+
+    if action == "get_digest":
+        mode_override = payload.get("scope")
+        cols_override = payload.get("cols")
+        mats = payload.get("mats", _active_scope.get("includeMaterials", True))
+        dims = payload.get("dims", _active_scope.get("includeDimensions", True))
+        if mode_override and mode_override != "active":
+            digest = bl_kit.scene_digest(scope=mode_override, cols=cols_override, mats=mats, dims=dims)
+        else:
+            digest = _build_scoped_digest(mats=mats, dims=dims)
+        return {"ok": True, "result": {"digest": digest, "revision": _revision}}
 
     if action in ("run_kit", "run_macro"):
         dry_run = bool(payload.get("dryRun", False))
