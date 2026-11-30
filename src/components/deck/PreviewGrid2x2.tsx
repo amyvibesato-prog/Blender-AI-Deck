@@ -6,6 +6,7 @@ interface PreviewGrid2x2Props {
   objects: SceneObject[];
   label?: string;
   compact?: boolean;
+  fillHeight?: boolean;
   className?: string;
 }
 
@@ -100,6 +101,7 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
   objects,
   label,
   compact = false,
+  fillHeight = false,
   className = '',
 }) => {
   const { t } = useI18n();
@@ -404,10 +406,16 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
   const [frontZeroX, frontZeroY] = projectFront(0, 0);
   const [sideZeroX, sideZeroY] = projectSide(0, 0);
 
+  const svgClassName = fillHeight
+    ? 'w-full h-full block'
+    : 'w-full h-auto block';
+
   return (
-    <div className={`w-full ${className}`}>
+    <div
+      className={`w-full ${fillHeight ? 'h-full flex flex-col min-h-0' : ''} ${className}`}
+    >
       {label && (
-        <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#8C96AA]">
+        <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#8C96AA] shrink-0">
           <span className="truncate font-medium text-[#CBD3E1]">{label}</span>
           <span className="font-mono tabular-nums text-[#7E899E] shrink-0">
             {objects.length} {t('common.objectsShort')}
@@ -415,16 +423,21 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-1.5">
+      <div
+        className={`grid grid-cols-2 gap-1.5 ${
+          fillHeight ? 'grid-rows-2 flex-1 min-h-0' : ''
+        }`}
+      >
         {/* Cell 1: CAMERA (Isometric Perspective) */}
-        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
+        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative min-h-0">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
             <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.camLabel')}</span>
             <span className="text-[#5B657A]">PERSP</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="w-full h-auto block"
+            preserveAspectRatio="xMidYMid meet"
+            className={svgClassName}
             role="img"
             aria-label={t('preview2x2.camAria')}
           >
@@ -478,14 +491,15 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
         </div>
 
         {/* Cell 2: TOP (Z) — Top-down XY */}
-        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
+        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative min-h-0">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
             <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.topLabel')}</span>
             <span className="text-[#5B657A]">XY</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="w-full h-auto block"
+            preserveAspectRatio="xMidYMid meet"
+            className={svgClassName}
             role="img"
             aria-label={t('preview2x2.topAria')}
           >
@@ -561,14 +575,15 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
         </div>
 
         {/* Cell 3: FRONT (Y) — Front XZ */}
-        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
+        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative min-h-0">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
             <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.frontLabel')}</span>
             <span className="text-[#5B657A]">XZ</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="w-full h-auto block"
+            preserveAspectRatio="xMidYMid meet"
+            className={svgClassName}
             role="img"
             aria-label={t('preview2x2.frontAria')}
           >
@@ -627,14 +642,15 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
         </div>
 
         {/* Cell 4: SIDE (X) — Side YZ */}
-        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
+        <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative min-h-0">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
             <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.sideLabel')}</span>
             <span className="text-[#5B657A]">YZ</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="w-full h-auto block"
+            preserveAspectRatio="xMidYMid meet"
+            className={svgClassName}
             role="img"
             aria-label={t('preview2x2.sideAria')}
           >

@@ -1,21 +1,25 @@
 import React, { useMemo } from 'react';
-import { Minimize2, Pin } from 'lucide-react';
+import { GripVertical, Minimize2, Pin } from 'lucide-react';
 import { useI18n } from '../../i18n/I18nContext';
 import type { Locale, TranslationKey } from '../../i18n/types';
 import type { BridgeMode, DeckTab } from '../../types';
 import { BrandLogo } from '../ui/BrandLogo';
 import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
+import { isInteractiveTarget } from '../ui/FloatingWindow';
 
 interface DeckHeaderProps {
   bridgeMode: BridgeMode;
   dryRun: boolean;
   alwaysOnTop: boolean;
   activeTab: DeckTab;
+  isDragging?: boolean;
   onBridgeModeChange: (mode: BridgeMode) => void;
   onToggleDryRun: () => void;
   onTogglePin: () => void;
   onCollapseToHud: () => void;
   onTabChange: (tab: DeckTab) => void;
+  onDragStart?: (event: React.PointerEvent<HTMLElement>) => void;
+  onResetWindow?: () => void;
 }
 
 const TAB_KEYS: { id: DeckTab; labelKey: TranslationKey }[] = [
@@ -37,11 +41,14 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
   dryRun,
   alwaysOnTop,
   activeTab,
+  isDragging = false,
   onBridgeModeChange,
   onToggleDryRun,
   onTogglePin,
   onCollapseToHud,
   onTabChange,
+  onDragStart,
+  onResetWindow,
 }) => {
   const { locale, setLocale, t } = useI18n();
 
@@ -63,10 +70,25 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
 
   return (
     <header className="bg-[#13161D] border-b border-[#262C3A] shrink-0">
-      {/* Top utility bar */}
-      <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      {/* Top utility bar (draggable window titlebar) */}
+      <div
+        onPointerDown={onDragStart}
+        onDoubleClick={(event) => {
+          if (!isInteractiveTarget(event.target)) {
+            onResetWindow?.();
+          }
+        }}
+        title={t('header.dragWindowTitle')}
+        className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 select-none ${
+          isDragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+      >
         {/* Brand */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <GripVertical
+            className="w-3.5 h-3.5 text-[#4B5568] shrink-0"
+            aria-hidden="true"
+          />
           <BrandLogo className="w-6 h-6 shrink-0" />
           <h1 className="text-[15px] font-semibold tracking-tight text-[#F3F5F9] whitespace-nowrap">
             Blender AI Deck
@@ -80,7 +102,7 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
             options={bridgeOptions}
             onChange={onBridgeModeChange}
             ariaLabel={t('header.bridgeAriaLabel')}
-            className="w-[144px]"
+            className="w-[136px]"
           />
 
           {/* Dry Run toggle */}

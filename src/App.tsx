@@ -3,7 +3,11 @@ import { BridgeView } from './components/deck/BridgeView';
 import { ContextView } from './components/deck/ContextView';
 import { DeckHeader } from './components/deck/DeckHeader';
 import { HistoryView } from './components/deck/HistoryView';
-import { LiveFeedView } from './components/deck/LiveFeedView';
+import {
+  DEFAULT_FEED_LEFT_WIDTH,
+  DEFAULT_FEED_PREVIEW_HEIGHT,
+  LiveFeedView,
+} from './components/deck/LiveFeedView';
 import {
   MacroEditorModal,
   type MacroFormPayload,
@@ -12,6 +16,7 @@ import { MacrosView } from './components/deck/MacrosView';
 import { TokenAnalyticsView } from './components/deck/TokenAnalyticsView';
 import { CompactHud } from './components/hud/CompactHud';
 import { ConfirmModal } from './components/ui/ConfirmModal';
+import { FloatingWindow } from './components/ui/FloatingWindow';
 import { ToastContainer } from './components/ui/ToastContainer';
 import type { BridgeAdapter } from './bridge/BridgeAdapter';
 import {
@@ -66,8 +71,10 @@ const DEFAULT_SETTINGS: DeckSettings = {
   dryRun: false,
   alwaysOnTop: true,
   activeTab: 'feed',
-  previewExpanded: false,
+  previewExpanded: true,
   initialized: true,
+  feedLeftWidth: DEFAULT_FEED_LEFT_WIDTH,
+  feedPreviewHeight: DEFAULT_FEED_PREVIEW_HEIGHT,
 };
 
 const BUILT_IN_MACRO_KEYS: Record<
@@ -97,6 +104,46 @@ const BUILT_IN_MACRO_KEYS: Record<
   macro_preview_2x2: {
     name: 'builtInMacros.macro_preview_2x2.name',
     description: 'builtInMacros.macro_preview_2x2.description',
+  },
+  macro_apply_scale: {
+    name: 'builtInMacros.macro_apply_scale.name',
+    description: 'builtInMacros.macro_apply_scale.description',
+  },
+  macro_origin_bottom: {
+    name: 'builtInMacros.macro_origin_bottom.name',
+    description: 'builtInMacros.macro_origin_bottom.description',
+  },
+  macro_fix_mesh: {
+    name: 'builtInMacros.macro_fix_mesh.name',
+    description: 'builtInMacros.macro_fix_mesh.description',
+  },
+  macro_mirror_x: {
+    name: 'builtInMacros.macro_mirror_x.name',
+    description: 'builtInMacros.macro_mirror_x.description',
+  },
+  macro_purge_orphans: {
+    name: 'builtInMacros.macro_purge_orphans.name',
+    description: 'builtInMacros.macro_purge_orphans.description',
+  },
+  macro_wireframe_overlay: {
+    name: 'builtInMacros.macro_wireframe_overlay.name',
+    description: 'builtInMacros.macro_wireframe_overlay.description',
+  },
+  macro_auto_rename: {
+    name: 'builtInMacros.macro_auto_rename.name',
+    description: 'builtInMacros.macro_auto_rename.description',
+  },
+  macro_frame_camera: {
+    name: 'builtInMacros.macro_frame_camera.name',
+    description: 'builtInMacros.macro_frame_camera.description',
+  },
+  macro_studio_backdrop: {
+    name: 'builtInMacros.macro_studio_backdrop.name',
+    description: 'builtInMacros.macro_studio_backdrop.description',
+  },
+  macro_cycles_optix: {
+    name: 'builtInMacros.macro_cycles_optix.name',
+    description: 'builtInMacros.macro_cycles_optix.description',
   },
 };
 
@@ -1096,74 +1143,114 @@ export default function App() {
   return (
     <I18nProvider locale={locale} onChangeLocale={handleLocaleChange}>
       <div
-        className="min-h-screen w-full bg-[#0B0D11] text-[#E6EAF2] flex flex-col items-center justify-center p-4 sm:p-6"
+        className="min-h-screen w-full bg-[#0B0D11] text-[#E6EAF2] relative overflow-hidden"
         style={{
           backgroundImage:
             'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.08) 1px, transparent 0)',
           backgroundSize: '24px 24px',
         }}
       >
-        <main className="w-full flex flex-col items-center justify-center">
-          {windowMode === 'hud' ? (
-            <CompactHud
-              status={bridgeStatus}
-              activeExecution={activeExecution}
-              lastEvent={events[0] ?? null}
-              totalTokens={hudTokens}
-              alwaysOnTop={settings.alwaysOnTop}
-              dryRun={settings.dryRun}
-              isBusy={isBusy}
-              onUndo={() => void handleUndo()}
-              onCapturePreview={() => void handleCapturePreview()}
-              onTogglePin={togglePin}
-              onExpand={() => setAndPersistWindowMode('deck')}
-            />
-          ) : (
-            <section
-              aria-label={t('header.deckAriaLabel')}
-              className="w-full max-w-[840px] h-[620px] max-h-[calc(100vh-4.5rem)] rounded-xl bg-[#13161D] border border-[#262C3A] shadow-[0_24px_64px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden"
-            >
-              <DeckHeader
-                bridgeMode={settings.bridgeMode}
-                dryRun={settings.dryRun}
-                alwaysOnTop={settings.alwaysOnTop}
-                activeTab={settings.activeTab}
-                onBridgeModeChange={handleBridgeModeChange}
-                onToggleDryRun={handleToggleDryRun}
-                onTogglePin={togglePin}
-                onCollapseToHud={() => setAndPersistWindowMode('hud')}
-                onTabChange={(tab: DeckTab) => updateSettings({ activeTab: tab })}
-              />
-
-              {settings.activeTab === 'feed' ? (
-                <LiveFeedView
-                  events={events}
-                  selectedEventId={selectedEventId}
-                  filter={filter}
+        <main className="w-full min-h-screen relative">
+          <FloatingWindow
+            mode={windowMode}
+            ariaLabel={
+              windowMode === 'hud'
+                ? t('hud.ariaLabel')
+                : t('header.deckAriaLabel')
+            }
+            resizeAriaLabel={
+              windowMode === 'hud'
+                ? t('hud.resizeHudAria')
+                : t('header.resizeWindowAria')
+            }
+            savedDeckRect={settings.deckRect}
+            savedHudRect={settings.hudRect}
+            onCommitDeckRect={(rect) => updateSettings({ deckRect: rect })}
+            onCommitHudRect={(rect) => updateSettings({ hudRect: rect })}
+          >
+            {({ onDragStart, onResetLayout, isDragging }) =>
+              windowMode === 'hud' ? (
+                <CompactHud
+                  status={bridgeStatus}
                   activeExecution={activeExecution}
+                  lastEvent={events[0] ?? null}
+                  totalTokens={hudTokens}
+                  alwaysOnTop={settings.alwaysOnTop}
                   dryRun={settings.dryRun}
-                  sceneDigest={sceneDigest}
-                  currentSceneObjects={sceneSnapshot.objects}
-                  previewExpanded={settings.previewExpanded}
-                  onSelectEvent={setSelectedEventId}
-                  onFilterChange={setFilter}
-                  onSimulateOk={() => void handleSimulateOk()}
-                  onSimulateError={() => void handleSimulateError()}
-                  onRequestClearLogs={() => setClearModalOpen(true)}
+                  isBusy={isBusy}
+                  isDragging={isDragging}
+                  onUndo={() => void handleUndo()}
                   onCapturePreview={() => void handleCapturePreview()}
-                  onTogglePreviewExpanded={() =>
-                    updateSettings({ previewExpanded: !settings.previewExpanded })
-                  }
-                  onCopyCode={(evt) =>
-                    void handleCopyWithToast(
-                      evt.code,
-                      t('toasts.codeCopied'),
-                      `${evt.tool} · ${evt.timestamp}`
-                    )
-                  }
-                  onCopyErrorForAi={handleCopyErrorForAi}
+                  onTogglePin={togglePin}
+                  onExpand={() => setAndPersistWindowMode('deck')}
+                  onDragStart={onDragStart}
+                  onResetWindow={onResetLayout}
                 />
-              ) : settings.activeTab === 'context' ? (
+              ) : (
+                <>
+                  <DeckHeader
+                    bridgeMode={settings.bridgeMode}
+                    dryRun={settings.dryRun}
+                    alwaysOnTop={settings.alwaysOnTop}
+                    activeTab={settings.activeTab}
+                    isDragging={isDragging}
+                    onBridgeModeChange={handleBridgeModeChange}
+                    onToggleDryRun={handleToggleDryRun}
+                    onTogglePin={togglePin}
+                    onCollapseToHud={() => setAndPersistWindowMode('hud')}
+                    onTabChange={(tab: DeckTab) =>
+                      updateSettings({ activeTab: tab })
+                    }
+                    onDragStart={onDragStart}
+                    onResetWindow={onResetLayout}
+                  />
+
+                  {settings.activeTab === 'feed' ? (
+                    <LiveFeedView
+                      events={events}
+                      selectedEventId={selectedEventId}
+                      filter={filter}
+                      activeExecution={activeExecution}
+                      dryRun={settings.dryRun}
+                      sceneDigest={sceneDigest}
+                      currentSceneObjects={sceneSnapshot.objects}
+                      previewExpanded={settings.previewExpanded}
+                      leftPaneWidth={
+                        settings.feedLeftWidth ?? DEFAULT_FEED_LEFT_WIDTH
+                      }
+                      previewPaneHeight={
+                        settings.feedPreviewHeight ?? DEFAULT_FEED_PREVIEW_HEIGHT
+                      }
+                      onSelectEvent={setSelectedEventId}
+                      onFilterChange={setFilter}
+                      onSimulateOk={() => void handleSimulateOk()}
+                      onSimulateError={() => void handleSimulateError()}
+                      onRequestClearLogs={() => setClearModalOpen(true)}
+                      onCapturePreview={() => void handleCapturePreview()}
+                      onTogglePreviewExpanded={() =>
+                        updateSettings({
+                          previewExpanded: !settings.previewExpanded,
+                        })
+                      }
+                      onSetPreviewExpanded={(expanded) =>
+                        updateSettings({ previewExpanded: expanded })
+                      }
+                      onLeftPaneWidthChange={(width) =>
+                        updateSettings({ feedLeftWidth: width })
+                      }
+                      onPreviewPaneHeightChange={(height) =>
+                        updateSettings({ feedPreviewHeight: height })
+                      }
+                      onCopyCode={(evt) =>
+                        void handleCopyWithToast(
+                          evt.code,
+                          t('toasts.codeCopied'),
+                          `${evt.tool} · ${evt.timestamp}`
+                        )
+                      }
+                      onCopyErrorForAi={handleCopyErrorForAi}
+                    />
+                  ) : settings.activeTab === 'context' ? (
                 <ContextView
                   snapshot={sceneSnapshot}
                   config={contextScope}
@@ -1254,12 +1341,14 @@ export default function App() {
                   }
                 />
               )}
-            </section>
-          )}
+                </>
+              )
+            }
+          </FloatingWindow>
 
           <div
             aria-label={t('shortcuts.ariaLabel')}
-            className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#6E788C]"
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#6E788C] whitespace-nowrap"
           >
             <span>
               <kbd className="font-mono text-[#9EA8BC]">Alt+H</kbd>{' '}

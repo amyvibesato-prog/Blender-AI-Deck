@@ -37,6 +37,8 @@ export interface TranslationDictionary {
     pinAria: string;
     expandTitle: string;
     expandAria: string;
+    dragHudTitle: string;
+    resizeHudAria: string;
   };
   header: {
     deckAriaLabel: string;
@@ -59,6 +61,8 @@ export interface TranslationDictionary {
     tabAnalytics: string;
     tabBridge: string;
     langSwitcherAria: string;
+    dragWindowTitle: string;
+    resizeWindowAria: string;
   };
   shortcuts: {
     ariaLabel: string;
@@ -99,6 +103,10 @@ export interface TranslationDictionary {
     metricsCalls: string;
     metricsLatency: string;
     sceneStatus: string;
+    resizeLeftPaneAria: string;
+    resizeLeftPaneTitle: string;
+    resizeRightPanelsAria: string;
+    resizeRightPanelsTitle: string;
   };
   context: {
     scopeAria: string;
@@ -462,6 +470,16 @@ export interface TranslationDictionary {
     macro_clear_col: { name: string; description: string };
     macro_toggle_render: { name: string; description: string };
     macro_preview_2x2: { name: string; description: string };
+    macro_apply_scale: { name: string; description: string };
+    macro_origin_bottom: { name: string; description: string };
+    macro_fix_mesh: { name: string; description: string };
+    macro_mirror_x: { name: string; description: string };
+    macro_purge_orphans: { name: string; description: string };
+    macro_wireframe_overlay: { name: string; description: string };
+    macro_auto_rename: { name: string; description: string };
+    macro_frame_camera: { name: string; description: string };
+    macro_studio_backdrop: { name: string; description: string };
+    macro_cycles_optix: { name: string; description: string };
   };
   blKitSigs: {
     clear_col: string;

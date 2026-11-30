@@ -125,6 +125,19 @@ export interface SceneDigestSummary {
   activeDigestTokens?: number;
 }
 
+export interface WindowRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface HudRect {
+  x: number;
+  y: number;
+  width: number;
+}
+
 export interface DeckSettings {
   bridgeMode: BridgeMode;
   wsUrl: string;
@@ -134,6 +147,10 @@ export interface DeckSettings {
   previewExpanded: boolean;
   initialized: boolean;
   activeDigestTokens?: number;
+  deckRect?: WindowRect;
+  hudRect?: HudRect;
+  feedLeftWidth?: number;
+  feedPreviewHeight?: number;
 }
 
 export interface ActiveExecution {

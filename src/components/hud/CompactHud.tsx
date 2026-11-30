@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutGrid, Maximize2, Pin, Undo2 } from 'lucide-react';
+import { GripVertical, LayoutGrid, Maximize2, Pin, Undo2 } from 'lucide-react';
 import { useI18n } from '../../i18n/I18nContext';
 import type { TranslationKey } from '../../i18n/types';
 import type {
@@ -7,6 +7,7 @@ import type {
   BridgeConnectionStatus,
   BridgeEvent,
 } from '../../types';
+import { isInteractiveTarget } from '../ui/FloatingWindow';
 
 interface CompactHudProps {
   status: BridgeConnectionStatus;
@@ -16,10 +17,13 @@ interface CompactHudProps {
   alwaysOnTop: boolean;
   dryRun: boolean;
   isBusy: boolean;
+  isDragging?: boolean;
   onUndo: () => void;
   onCapturePreview: () => void;
   onTogglePin: () => void;
   onExpand: () => void;
+  onDragStart?: (event: React.PointerEvent<HTMLElement>) => void;
+  onResetWindow?: () => void;
 }
 
 const STATUS_META: Record<
@@ -56,10 +60,13 @@ export const CompactHud: React.FC<CompactHudProps> = ({
   alwaysOnTop,
   dryRun,
   isBusy,
+  isDragging = false,
   onUndo,
   onCapturePreview,
   onTogglePin,
   onExpand,
+  onDragStart,
+  onResetWindow,
 }) => {
   const { locale, t } = useI18n();
   const statusInfo = STATUS_META[status];
@@ -71,9 +78,17 @@ export const CompactHud: React.FC<CompactHudProps> = ({
   const numberLocale = locale === 'en' ? 'en-US' : 'uk-UA';
 
   return (
-    <section
-      aria-label={t('hud.ariaLabel')}
-      className="w-full max-w-[620px] min-h-[56px] rounded-xl bg-[#13161D] border border-[#262C3A] shadow-[0_18px_48px_rgba(0,0,0,0.65)] px-3.5 py-2 flex items-center justify-between gap-3 relative overflow-hidden"
+    <div
+      onPointerDown={onDragStart}
+      onDoubleClick={(event) => {
+        if (!isInteractiveTarget(event.target)) {
+          onResetWindow?.();
+        }
+      }}
+      title={t('hud.dragHudTitle')}
+      className={`w-full min-h-[56px] rounded-xl bg-[#13161D] border border-[#262C3A] px-3 py-2 flex items-center justify-between gap-2.5 relative overflow-hidden select-none ${
+        isDragging ? 'cursor-grabbing' : 'cursor-grab'
+      }`}
     >
       {/* Subtle running progress indicator along top edge */}
       {status === 'running' && (
@@ -86,7 +101,11 @@ export const CompactHud: React.FC<CompactHudProps> = ({
       )}
 
       {/* Left status + current/last action + token readout */}
-      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <GripVertical
+          className="w-3.5 h-3.5 text-[#4B5568] shrink-0"
+          aria-hidden="true"
+        />
         <span
           className={`w-2.5 h-2.5 rounded-full shrink-0 ${statusInfo.dotClass}`}
           aria-hidden="true"
@@ -177,6 +196,6 @@ export const CompactHud: React.FC<CompactHudProps> = ({
           <Maximize2 className="w-4 h-4" />
         </button>
       </div>
-    </section>
+    </div>
   );
 };

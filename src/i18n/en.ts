@@ -38,6 +38,8 @@ export const en: TranslationDictionary = {
     pinAria: 'Always on top',
     expandTitle: 'Expand Deck (Alt+H)',
     expandAria: 'Expand',
+    dragHudTitle: 'Drag to move HUD (double-click to reset)',
+    resizeHudAria: 'Resize HUD width',
   },
   header: {
     deckAriaLabel: 'Blender AI Deck expanded panel',
@@ -60,6 +62,9 @@ export const en: TranslationDictionary = {
     tabAnalytics: 'Analytics',
     tabBridge: 'Bridge',
     langSwitcherAria: 'Interface language switcher',
+    dragWindowTitle:
+      'Drag to move window (double-click to reset position & size)',
+    resizeWindowAria: 'Resize window',
   },
   shortcuts: {
     ariaLabel: 'Keyboard shortcuts',
@@ -102,6 +107,11 @@ export const en: TranslationDictionary = {
     metricsCalls: 'Calls:',
     metricsLatency: 'Latency:',
     sceneStatus: 'Scene: {count} obj. · rev. #{rev}',
+    resizeLeftPaneAria: 'Resize left event feed width',
+    resizeLeftPaneTitle: 'Drag to resize left panel width (double-click to reset)',
+    resizeRightPanelsAria: 'Resize inspector and 2×2 preview panel heights',
+    resizeRightPanelsTitle:
+      'Drag to resize right panels height (double-click to reset)',
   },
   context: {
     scopeAria: 'Scene scope mode',
@@ -513,6 +523,56 @@ export const en: TranslationDictionary = {
       name: 'Capture 2×2 Preview',
       description:
         'Captures a 4-view contact sheet (Camera, Top, Front, Side) for quick visual inspection.',
+    },
+    macro_apply_scale: {
+      name: 'Apply Scale (1:1:1)',
+      description:
+        'Applies object scale to (1, 1, 1) on selected objects so Bevel modifiers and UVs behave predictably.',
+    },
+    macro_origin_bottom: {
+      name: 'Origin to Bottom Center',
+      description:
+        'Moves the origin pivot of selected meshes to the bottom-center of their bounding box.',
+    },
+    macro_fix_mesh: {
+      name: 'Fix Mesh (Merge + Normals)',
+      description:
+        'Removes duplicate vertices by distance (0.0001 m) and recalculates face normals outside on selected meshes.',
+    },
+    macro_mirror_x: {
+      name: 'Mirror X (Clipping)',
+      description:
+        'Adds an X-axis Mirror modifier with Clipping enabled to the active mesh object.',
+    },
+    macro_purge_orphans: {
+      name: 'Purge Unused Data',
+      description:
+        'Recursively removes orphaned meshes, materials, and textures to keep the blend file lean.',
+    },
+    macro_wireframe_overlay: {
+      name: 'Toggle Wireframe Overlay',
+      description:
+        'Toggles wireframe edge overlays across all 3D Viewports for quick topology inspection.',
+    },
+    macro_auto_rename: {
+      name: 'Auto-Rename by Collection',
+      description:
+        'Renames selected objects cleanly after their primary collection (Props_01, Props_02) for tidy Scene Digests.',
+    },
+    macro_frame_camera: {
+      name: 'Frame Camera on Selection',
+      description:
+        'Aims and frames the active camera to fit the selected objects cleanly in view.',
+    },
+    macro_studio_backdrop: {
+      name: 'Studio Cyclorama Backdrop',
+      description:
+        'Generates a smooth curved studio backdrop beneath the scene for clean product renders.',
+    },
+    macro_cycles_optix: {
+      name: 'Cycles Fast GPU (OptiX)',
+      description:
+        'Configures Cycles on GPU (OptiX) with OpenImageDenoise and 64 samples for fast high-quality renders.',
     },
   },
   blKitSigs: {

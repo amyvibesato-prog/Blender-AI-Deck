@@ -98,6 +98,250 @@ bl_kit.preview_2x2(
     wireframe=True,
 )`,
   },
+  {
+    id: 'macro_apply_scale',
+    name: 'Apply Scale (1:1:1)',
+    description:
+      'Фіксує поточний масштаб усіх виділених обʼєктів як (1, 1, 1), щоб модифікатори Bevel та текстури не спотворювались.',
+    category: 'geometry',
+    isBuiltIn: true,
+    estimatedSavedTokens: 130,
+    code: `import bpy
+
+selected = list(bpy.context.selected_objects)
+if selected:
+    if bpy.context.view_layer.objects.active not in selected:
+        bpy.context.view_layer.objects.active = selected[0]
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    print(f"Applied scale (1:1:1) to {len(selected)} object(s)")`,
+  },
+  {
+    id: 'macro_origin_bottom',
+    name: 'Origin у низ по центру',
+    description:
+      'Переносить опорну точку (pivot) виділених мешів у центр нижньої межі bounding box.',
+    category: 'geometry',
+    isBuiltIn: true,
+    estimatedSavedTokens: 180,
+    code: `import bpy
+from mathutils import Vector
+
+scene = bpy.context.scene
+saved_cursor = scene.cursor.location.copy()
+meshes = [o for o in bpy.context.selected_objects if o.type == "MESH"]
+
+for obj in meshes:
+    corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+    min_x = min(v.x for v in corners)
+    max_x = max(v.x for v in corners)
+    min_y = min(v.y for v in corners)
+    max_y = max(v.y for v in corners)
+    min_z = min(v.z for v in corners)
+
+    scene.cursor.location = Vector(((min_x + max_x) * 0.5, (min_y + max_y) * 0.5, min_z))
+    with bpy.context.temp_override(selected_objects=[obj], active_object=obj):
+        bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+
+scene.cursor.location = saved_cursor`,
+  },
+  {
+    id: 'macro_fix_mesh',
+    name: 'Полагодити меш (Merge + Normals)',
+    description:
+      'Зливає дублікати вершин на малій відстані (0.1 мм) та перераховує нормалі назовні для виділених мешів.',
+    category: 'geometry',
+    isBuiltIn: true,
+    estimatedSavedTokens: 170,
+    code: `import bpy
+import bmesh
+
+meshes = [o for o in bpy.context.selected_objects if o.type == "MESH"]
+for obj in meshes:
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+print(f"Fixed {len(meshes)} mesh(es): merged doubles & recalculated normals")`,
+  },
+  {
+    id: 'macro_mirror_x',
+    name: 'Mirror по осі X',
+    description:
+      'Додає модифікатор симетрії Mirror по осі X із увімкненим Clipping на активний меш-обʼєкт.',
+    category: 'geometry',
+    isBuiltIn: true,
+    estimatedSavedTokens: 150,
+    code: `import bpy
+
+obj = bpy.context.active_object
+if obj and obj.type == "MESH":
+    mod = obj.modifiers.get("Mirror_X") or obj.modifiers.new("Mirror_X", "MIRROR")
+    mod.use_axis[0] = True
+    mod.use_axis[1] = False
+    mod.use_axis[2] = False
+    mod.use_clip = True
+    print(f"Mirror X (Clipping) enabled on {obj.name}")`,
+  },
+  {
+    id: 'macro_purge_orphans',
+    name: 'Вичистити сміття (Purge)',
+    description:
+      'Видаляє невикористані меші, матеріали й текстури (Orphan Data), щоб зменшити розмір сцени.',
+    category: 'scene',
+    isBuiltIn: true,
+    estimatedSavedTokens: 120,
+    code: `import bpy
+
+bpy.ops.outliner.orphans_purge(
+    do_local_ids=True,
+    do_linked_ids=True,
+    do_recursive=True,
+)
+print("Purged unused orphan data blocks")`,
+  },
+  {
+    id: 'macro_wireframe_overlay',
+    name: 'Сітка поверх геометрії',
+    description:
+      'Вмикає або вимикає відображення ребер (Wireframe Overlay) у всіх 3D-вʼюпортах для перевірки топології.',
+    category: 'scene',
+    isBuiltIn: true,
+    estimatedSavedTokens: 110,
+    code: `import bpy
+
+spaces = [
+    area.spaces.active
+    for area in bpy.context.screen.areas
+    if area.type == "VIEW_3D" and area.spaces.active
+]
+if spaces:
+    next_state = not spaces[0].overlay.show_wireframes
+    for space in spaces:
+        space.overlay.show_wireframes = next_state
+    print(f"Wireframe overlay: {'ON' if next_state else 'OFF'}")`,
+  },
+  {
+    id: 'macro_auto_rename',
+    name: 'Auto-Rename по колекції',
+    description:
+      'Акуратно перейменовує виділені обʼєкти за назвою їхньої колекції (Props_01, Props_02), прибираючи Cube.001.',
+    category: 'scene',
+    isBuiltIn: true,
+    estimatedSavedTokens: 160,
+    code: `import bpy
+from collections import defaultdict
+
+groups = defaultdict(list)
+for obj in bpy.context.selected_objects:
+    col_name = obj.users_collection[0].name if obj.users_collection else "Scene"
+    groups[col_name].append(obj)
+
+for col_name, objs in groups.items():
+    for idx, obj in enumerate(sorted(objs, key=lambda o: o.name), start=1):
+        obj.name = f"{col_name}_{idx:02d}"
+print(f"Renamed {sum(len(v) for v in groups.values())} object(s) by collection")`,
+  },
+  {
+    id: 'macro_frame_camera',
+    name: 'Навести камеру на виділене',
+    description:
+      'Підлаштовує активну камеру так, щоб виділені обʼєкти (або вся сцена) ідеально потрапили в кадр.',
+    category: 'render',
+    isBuiltIn: true,
+    estimatedSavedTokens: 170,
+    code: `import bpy
+
+scene = bpy.context.scene
+cam = scene.camera or next((o for o in scene.objects if o.type == "CAMERA"), None)
+if cam is None:
+    cam_data = bpy.data.cameras.new("Main_Camera")
+    cam = bpy.data.objects.new("Main_Camera", cam_data)
+    scene.collection.objects.link(cam)
+scene.camera = cam
+
+targets = list(bpy.context.selected_objects) or [
+    o for o in scene.objects if o.type == "MESH"
+]
+if targets:
+    with bpy.context.temp_override(selected_objects=targets, active_object=targets[0]):
+        bpy.ops.view3d.camera_to_view_selected()
+    print(f"Framed camera '{cam.name}' on {len(targets)} object(s)")`,
+  },
+  {
+    id: 'macro_studio_backdrop',
+    name: 'Студійний фон (Циклорама)',
+    description:
+      'Створює плавний вигнутий студійний фон-циклораму під обʼєктами для чистого предметного рендеру.',
+    category: 'lighting',
+    isBuiltIn: true,
+    estimatedSavedTokens: 210,
+    code: `import bpy
+import bmesh
+from blender_mcp import bl_kit
+
+env_col = bpy.data.collections.get("Env") or bpy.context.scene.collection
+mesh = bpy.data.meshes.new("Studio_Cyclorama_Mesh")
+obj = bpy.data.objects.new("Studio_Cyclorama", mesh)
+env_col.objects.link(obj)
+
+bm = bmesh.new()
+v0 = bm.verts.new((-3.5, -3.5, 0.0))
+v1 = bm.verts.new((3.5, -3.5, 0.0))
+v2 = bm.verts.new((3.5, 2.5, 0.0))
+v3 = bm.verts.new((-3.5, 2.5, 0.0))
+v4 = bm.verts.new((3.5, 2.5, 3.8))
+v5 = bm.verts.new((-3.5, 2.5, 3.8))
+bm.faces.new((v0, v1, v2, v3))
+bm.faces.new((v3, v2, v4, v5))
+bm.to_mesh(mesh)
+bm.free()
+
+bevel = obj.modifiers.new("Sweep_Bevel", "BEVEL")
+bevel.width = 1.25
+bevel.segments = 16
+bevel.limit_method = "ANGLE"
+
+for poly in mesh.polygons:
+    poly.use_smooth = True
+
+mat = bl_kit.make_mat("Studio_Cyclorama_Mat", color=(0.76, 0.78, 0.80), rough=0.88)
+obj.data.materials.append(mat)`,
+  },
+  {
+    id: 'macro_cycles_optix',
+    name: 'Cycles Fast GPU (OptiX)',
+    description:
+      'Перемикає рендер на Cycles GPU (OptiX), вмикає шумодав OpenImageDenoise та 64 семпли для швидкого превʼю.',
+    category: 'render',
+    isBuiltIn: true,
+    estimatedSavedTokens: 160,
+    code: `import bpy
+
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.device = "GPU"
+scene.cycles.samples = 64
+scene.cycles.use_denoising = True
+scene.cycles.denoiser = "OPENIMAGEDENOISE"
+
+prefs = bpy.context.preferences.addons.get("cycles")
+if prefs:
+    cprefs = prefs.preferences
+    for backend in ("OPTIX", "CUDA"):
+        try:
+            cprefs.compute_device_type = backend
+            cprefs.get_devices()
+            if any(d.type == backend for d in cprefs.devices):
+                for dev in cprefs.devices:
+                    dev.use = dev.type == backend
+                break
+        except Exception:
+            continue
+print("Cycles GPU configured:", scene.cycles.samples, "samples")`,
+  },
 ];
 
 export const BL_KIT_SIGNATURES: BlKitSignature[] = [

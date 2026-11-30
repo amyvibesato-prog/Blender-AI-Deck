@@ -38,6 +38,8 @@ export const uk: TranslationDictionary = {
     pinAria: 'Поверх усіх вікон',
     expandTitle: 'Розгорнути панель (Alt+H)',
     expandAria: 'Розгорнути',
+    dragHudTitle: 'Перетягніть для переміщення HUD (подвійний клік — скинути)',
+    resizeHudAria: 'Змінити ширину HUD',
   },
   header: {
     deckAriaLabel: 'Розгорнута панель Blender AI Deck',
@@ -60,6 +62,9 @@ export const uk: TranslationDictionary = {
     tabAnalytics: 'Аналітика',
     tabBridge: 'Міст',
     langSwitcherAria: 'Перемикач мови інтерфейсу',
+    dragWindowTitle:
+      'Перетягніть для переміщення вікна (подвійний клік — скинути позицію та розмір)',
+    resizeWindowAria: 'Змінити розмір вікна',
   },
   shortcuts: {
     ariaLabel: 'Гарячі клавіші',
@@ -103,6 +108,12 @@ export const uk: TranslationDictionary = {
     metricsCalls: 'Виклики:',
     metricsLatency: 'Затримка:',
     sceneStatus: 'Сцена: {count} обʼєкт. · рев. #{rev}',
+    resizeLeftPaneAria: 'Змінити ширину лівої панелі потоку',
+    resizeLeftPaneTitle:
+      'Потягніть для зміни ширини лівої панелі (подвійний клік — скинути)',
+    resizeRightPanelsAria: 'Змінити висоту панелей інспектора та 2×2 превʼю',
+    resizeRightPanelsTitle:
+      'Потягніть для зміни висоти панелей справа (подвійний клік — скинути)',
   },
   context: {
     scopeAria: 'Режим охоплення сцени',
@@ -524,6 +535,56 @@ export const uk: TranslationDictionary = {
       name: 'Зняти 2×2 Превʼю',
       description:
         'Захоплює 4-ракурсний контакт-лист (Камера, Зверху, Спереду, Збоку) для візуальної перевірки.',
+    },
+    macro_apply_scale: {
+      name: 'Apply Scale (1:1:1)',
+      description:
+        'Фіксує поточний масштаб усіх виділених обʼєктів як (1, 1, 1), щоб модифікатори Bevel та текстури не спотворювались.',
+    },
+    macro_origin_bottom: {
+      name: 'Origin у низ по центру',
+      description:
+        'Переносить опорну точку (pivot) виділених мешів у центр нижньої межі bounding box.',
+    },
+    macro_fix_mesh: {
+      name: 'Полагодити меш (Merge + Normals)',
+      description:
+        'Зливає дублікати вершин на малій відстані (0.1 мм) та перераховує нормалі назовні для виділених мешів.',
+    },
+    macro_mirror_x: {
+      name: 'Mirror по осі X',
+      description:
+        'Додає модифікатор симетрії Mirror по осі X із увімкненим Clipping на активний меш-обʼєкт.',
+    },
+    macro_purge_orphans: {
+      name: 'Вичистити сміття (Purge)',
+      description:
+        'Видаляє невикористані меші, матеріали й текстури (Orphan Data), щоб зменшити розмір сцени.',
+    },
+    macro_wireframe_overlay: {
+      name: 'Сітка поверх геометрії',
+      description:
+        'Вмикає або вимикає відображення ребер (Wireframe Overlay) у всіх 3D-вʼюпортах для перевірки топології.',
+    },
+    macro_auto_rename: {
+      name: 'Auto-Rename по колекції',
+      description:
+        'Акуратно перейменовує виділені обʼєкти за назвою їхньої колекції (Props_01, Props_02), прибираючи Cube.001.',
+    },
+    macro_frame_camera: {
+      name: 'Навести камеру на виділене',
+      description:
+        'Підлаштовує активну камеру так, щоб виділені обʼєкти (або вся сцена) ідеально потрапили в кадр.',
+    },
+    macro_studio_backdrop: {
+      name: 'Студійний фон (Циклорама)',
+      description:
+        'Створює плавний вигнутий студійний фон-циклораму під обʼєктами для чистого предметного рендеру.',
+    },
+    macro_cycles_optix: {
+      name: 'Cycles Fast GPU (OptiX)',
+      description:
+        'Перемикає рендер на Cycles GPU (OptiX), вмикає шумодав OpenImageDenoise та 64 семпли для швидкого превʼю.',
     },
   },
   blKitSigs: {

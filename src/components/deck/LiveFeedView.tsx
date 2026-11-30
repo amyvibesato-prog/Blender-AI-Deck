@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -24,6 +24,13 @@ import type {
 import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
 import { PreviewGrid2x2 } from './PreviewGrid2x2';
 
+export const DEFAULT_FEED_LEFT_WIDTH = 325;
+export const DEFAULT_FEED_PREVIEW_HEIGHT = 196;
+const FEED_MIN_LEFT_WIDTH = 200;
+const FEED_MIN_RIGHT_WIDTH = 260;
+const FEED_MIN_PREVIEW_HEIGHT = 112;
+const FEED_MIN_INSPECTOR_HEIGHT = 118;
+
 interface LiveFeedViewProps {
   events: BridgeEvent[];
   selectedEventId: string | null;
@@ -33,6 +40,8 @@ interface LiveFeedViewProps {
   sceneDigest: SceneDigestSummary;
   currentSceneObjects: SceneObject[];
   previewExpanded: boolean;
+  leftPaneWidth: number;
+  previewPaneHeight: number;
   onSelectEvent: (id: string) => void;
   onFilterChange: (filter: EventFilterType) => void;
   onSimulateOk: () => void;
@@ -40,6 +49,9 @@ interface LiveFeedViewProps {
   onRequestClearLogs: () => void;
   onCapturePreview: () => void;
   onTogglePreviewExpanded: () => void;
+  onSetPreviewExpanded: (expanded: boolean) => void;
+  onLeftPaneWidthChange: (width: number) => void;
+  onPreviewPaneHeightChange: (height: number) => void;
   onCopyCode: (event: BridgeEvent) => void;
   onCopyErrorForAi: (event: BridgeEvent) => void;
 }
@@ -140,6 +152,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   sceneDigest,
   currentSceneObjects,
   previewExpanded,
+  leftPaneWidth,
+  previewPaneHeight,
   onSelectEvent,
   onFilterChange,
   onSimulateOk,
@@ -147,12 +161,263 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   onRequestClearLogs,
   onCapturePreview,
   onTogglePreviewExpanded,
+  onSetPreviewExpanded,
+  onLeftPaneWidthChange,
+  onPreviewPaneHeightChange,
   onCopyCode,
   onCopyErrorForAi,
 }) => {
   const { locale, t } = useI18n();
   const isBusy = activeExecution !== null;
   const numberLocale = locale === 'en' ? 'en-US' : 'uk-UA';
+
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const rightPaneRef = useRef<HTMLDivElement | null>(null);
+
+  const [containerWidth, setContainerWidth] = useState<number>(840);
+  const [rightPaneHeight, setRightPaneHeight] = useState<number>(450);
+  const [liveLeftWidth, setLiveLeftWidth] = useState<number>(leftPaneWidth);
+  const [livePreviewHeight, setLivePreviewHeight] =
+    useState<number>(previewPaneHeight);
+  const [resizingAxis, setResizingAxis] = useState<'none' | 'x' | 'y'>('none');
+
+  const liveLeftWidthRef = useRef(liveLeftWidth);
+  const livePreviewHeightRef = useRef(livePreviewHeight);
+
+  useEffect(() => {
+    setLiveLeftWidth(leftPaneWidth);
+    liveLeftWidthRef.current = leftPaneWidth;
+  }, [leftPaneWidth]);
+
+  useEffect(() => {
+    setLivePreviewHeight(previewPaneHeight);
+    livePreviewHeightRef.current = previewPaneHeight;
+  }, [previewPaneHeight]);
+
+  // Measure split container & right pane dynamically when the parent window resizes
+  useEffect(() => {
+    const splitEl = splitContainerRef.current;
+    const rightEl = rightPaneRef.current;
+    if (!splitEl && !rightEl) return;
+
+    const updateMeasurements = () => {
+      if (splitEl) {
+        const w = splitEl.getBoundingClientRect().width;
+        if (w > 0) setContainerWidth(w);
+      }
+      if (rightEl) {
+        const h = rightEl.getBoundingClientRect().height;
+        if (h > 0) setRightPaneHeight(h);
+      }
+    };
+
+    updateMeasurements();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateMeasurements);
+    if (splitEl) observer.observe(splitEl);
+    if (rightEl) observer.observe(rightEl);
+    return () => observer.disconnect();
+  }, []);
+
+  const maxLeftWidth = Math.max(
+    FEED_MIN_LEFT_WIDTH,
+    Math.round(containerWidth - FEED_MIN_RIGHT_WIDTH)
+  );
+  const clampedLeftWidth = Math.min(
+    Math.max(Math.round(liveLeftWidth), FEED_MIN_LEFT_WIDTH),
+    maxLeftWidth
+  );
+
+  const maxPreviewHeight = Math.max(
+    FEED_MIN_PREVIEW_HEIGHT,
+    Math.round(rightPaneHeight - FEED_MIN_INSPECTOR_HEIGHT)
+  );
+  const clampedPreviewHeight = Math.min(
+    Math.max(Math.round(livePreviewHeight), FEED_MIN_PREVIEW_HEIGHT),
+    maxPreviewHeight
+  );
+
+  const handleLeftResizeStart = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const startX = event.clientX;
+      const startWidth = clampedLeftWidth;
+      const containerW =
+        splitContainerRef.current?.getBoundingClientRect().width ??
+        containerWidth;
+      const currentMaxLeft = Math.max(
+        FEED_MIN_LEFT_WIDTH,
+        Math.round(containerW - FEED_MIN_RIGHT_WIDTH)
+      );
+
+      const prevUserSelect = document.body.style.userSelect;
+      const prevCursor = document.body.style.cursor;
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'col-resize';
+      setResizingAxis('x');
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const nextWidth = Math.round(
+          Math.min(
+            Math.max(startWidth + (moveEvent.clientX - startX), FEED_MIN_LEFT_WIDTH),
+            currentMaxLeft
+          )
+        );
+        liveLeftWidthRef.current = nextWidth;
+        setLiveLeftWidth(nextWidth);
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', cleanup);
+        window.removeEventListener('pointercancel', cleanup);
+        document.body.style.userSelect = prevUserSelect;
+        document.body.style.cursor = prevCursor;
+        setResizingAxis('none');
+        onLeftPaneWidthChange(liveLeftWidthRef.current);
+      };
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', cleanup);
+      window.addEventListener('pointercancel', cleanup);
+    },
+    [clampedLeftWidth, containerWidth, onLeftPaneWidthChange]
+  );
+
+  const handleRightVerticalResizeStart = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const startY = event.clientY;
+      const wasExpanded = previewExpanded;
+      const startHeight = wasExpanded ? clampedPreviewHeight : 36;
+      const rightH =
+        rightPaneRef.current?.getBoundingClientRect().height ?? rightPaneHeight;
+      const currentMaxPreview = Math.max(
+        FEED_MIN_PREVIEW_HEIGHT,
+        Math.round(rightH - FEED_MIN_INSPECTOR_HEIGHT)
+      );
+
+      let expandedNow = wasExpanded;
+
+      const prevUserSelect = document.body.style.userSelect;
+      const prevCursor = document.body.style.cursor;
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'row-resize';
+      setResizingAxis('y');
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const deltaUp = startY - moveEvent.clientY;
+        if (!expandedNow) {
+          if (deltaUp >= 10) {
+            expandedNow = true;
+            onSetPreviewExpanded(true);
+          } else {
+            return;
+          }
+        }
+
+        const nextHeight = Math.round(
+          Math.min(
+            Math.max(startHeight + deltaUp, FEED_MIN_PREVIEW_HEIGHT),
+            currentMaxPreview
+          )
+        );
+        livePreviewHeightRef.current = nextHeight;
+        setLivePreviewHeight(nextHeight);
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', cleanup);
+        window.removeEventListener('pointercancel', cleanup);
+        document.body.style.userSelect = prevUserSelect;
+        document.body.style.cursor = prevCursor;
+        setResizingAxis('none');
+        if (expandedNow) {
+          onPreviewPaneHeightChange(livePreviewHeightRef.current);
+        }
+      };
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', cleanup);
+      window.addEventListener('pointercancel', cleanup);
+    },
+    [
+      clampedPreviewHeight,
+      onPreviewPaneHeightChange,
+      onSetPreviewExpanded,
+      previewExpanded,
+      rightPaneHeight,
+    ]
+  );
+
+  const handleResetLeftWidth = useCallback(() => {
+    liveLeftWidthRef.current = DEFAULT_FEED_LEFT_WIDTH;
+    setLiveLeftWidth(DEFAULT_FEED_LEFT_WIDTH);
+    onLeftPaneWidthChange(DEFAULT_FEED_LEFT_WIDTH);
+  }, [onLeftPaneWidthChange]);
+
+  const handleResetPreviewHeight = useCallback(() => {
+    if (!previewExpanded) {
+      onSetPreviewExpanded(true);
+    }
+    livePreviewHeightRef.current = DEFAULT_FEED_PREVIEW_HEIGHT;
+    setLivePreviewHeight(DEFAULT_FEED_PREVIEW_HEIGHT);
+    onPreviewPaneHeightChange(DEFAULT_FEED_PREVIEW_HEIGHT);
+  }, [onPreviewPaneHeightChange, onSetPreviewExpanded, previewExpanded]);
+
+  const handleLeftSplitterKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const next = Math.max(FEED_MIN_LEFT_WIDTH, clampedLeftWidth - 16);
+        setLiveLeftWidth(next);
+        liveLeftWidthRef.current = next;
+        onLeftPaneWidthChange(next);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        const next = Math.min(maxLeftWidth, clampedLeftWidth + 16);
+        setLiveLeftWidth(next);
+        liveLeftWidthRef.current = next;
+        onLeftPaneWidthChange(next);
+      }
+    },
+    [clampedLeftWidth, maxLeftWidth, onLeftPaneWidthChange]
+  );
+
+  const handlePreviewSplitterKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!previewExpanded) onSetPreviewExpanded(true);
+        const next = Math.min(maxPreviewHeight, clampedPreviewHeight + 16);
+        setLivePreviewHeight(next);
+        livePreviewHeightRef.current = next;
+        onPreviewPaneHeightChange(next);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (!previewExpanded) return;
+        const next = Math.max(FEED_MIN_PREVIEW_HEIGHT, clampedPreviewHeight - 16);
+        setLivePreviewHeight(next);
+        livePreviewHeightRef.current = next;
+        onPreviewPaneHeightChange(next);
+      }
+    },
+    [
+      clampedPreviewHeight,
+      maxPreviewHeight,
+      onPreviewPaneHeightChange,
+      onSetPreviewExpanded,
+      previewExpanded,
+    ]
+  );
 
   const filterOptions = useMemo<CustomSelectOption<EventFilterType>[]>(
     () => [
@@ -252,9 +517,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
       </div>
 
       {/* Main split-pane master-detail area */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+      <div
+        ref={splitContainerRef}
+        className="flex-1 min-h-0 flex flex-row overflow-hidden"
+      >
         {/* Left pane: Live event feed list */}
-        <div className="md:w-[325px] shrink-0 border-b md:border-b-0 md:border-r border-[#262C3A] bg-[#13161D] flex flex-col min-h-[180px] md:min-h-0">
+        <div
+          style={{ width: `${clampedLeftWidth}px` }}
+          className="shrink-0 bg-[#13161D] flex flex-col min-h-0 min-w-0 overflow-hidden"
+        >
           {/* Active execution indicator */}
           {activeExecution && (
             <div className="px-3 py-2.5 bg-[#171C27] border-b border-[#262C3A] shrink-0">
@@ -382,10 +653,48 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           </div>
         </div>
 
-        {/* Right pane: Detail inspector + non-overlapping collapsible 2x2 preview */}
-        <div className="flex-1 min-w-0 flex flex-col bg-[#11141B] overflow-hidden">
+        {/* Vertical Splitter Handle (resizes Left Event Feed width) */}
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label={t('feed.resizeLeftPaneAria')}
+          aria-valuenow={clampedLeftWidth}
+          aria-valuemin={FEED_MIN_LEFT_WIDTH}
+          aria-valuemax={maxLeftWidth}
+          title={t('feed.resizeLeftPaneTitle')}
+          onPointerDown={handleLeftResizeStart}
+          onDoubleClick={handleResetLeftWidth}
+          onKeyDown={handleLeftSplitterKeyDown}
+          className="w-1.5 -mx-[2px] relative z-10 shrink-0 cursor-col-resize group flex items-center justify-center focus-visible:outline-none select-none"
+        >
+          <span
+            aria-hidden="true"
+            className={`w-[1px] h-full transition-colors ${
+              resizingAxis === 'x'
+                ? 'bg-[#F5792A]'
+                : 'bg-[#262C3A] group-hover:bg-[#F5792A]/80 group-focus-visible:bg-[#F5792A]'
+            }`}
+          />
+          <span
+            aria-hidden="true"
+            className={`absolute w-[3px] h-8 rounded-full transition-colors ${
+              resizingAxis === 'x'
+                ? 'bg-[#F5792A]'
+                : 'bg-[#364055] opacity-70 group-hover:opacity-100 group-hover:bg-[#F5792A]'
+            }`}
+          />
+        </div>
+
+        {/* Right pane: Detail inspector + horizontal splitter + resizable 2x2 preview */}
+        <div
+          ref={rightPaneRef}
+          className="flex-1 min-w-0 flex flex-col bg-[#11141B] overflow-hidden"
+        >
           {selectedEvent ? (
             <>
+              {/* Top right panel: Inspector header + scrollable code & traceback */}
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               {/* Inspector header */}
               <div className="px-4 py-2.5 border-b border-[#262C3A] bg-[#13161D]/70 shrink-0">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -495,26 +804,67 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   </div>
                 )}
               </div>
+              </div>
 
-              {/* Dedicated non-overlapping collapsible 2x2 preview panel */}
-              <div className="border-t border-[#262C3A] bg-[#13161D] shrink-0">
-                <div className="px-4 py-1.5 flex items-center justify-between gap-2">
+              {/* Horizontal Splitter Handle (resizes Top Inspector vs Bottom 2x2 Preview) */}
+              <div
+                role="separator"
+                tabIndex={0}
+                aria-orientation="horizontal"
+                aria-label={t('feed.resizeRightPanelsAria')}
+                aria-valuenow={previewExpanded ? clampedPreviewHeight : 0}
+                aria-valuemin={FEED_MIN_PREVIEW_HEIGHT}
+                aria-valuemax={maxPreviewHeight}
+                title={t('feed.resizeRightPanelsTitle')}
+                onPointerDown={handleRightVerticalResizeStart}
+                onDoubleClick={handleResetPreviewHeight}
+                onKeyDown={handlePreviewSplitterKeyDown}
+                className="h-2 -my-[3px] relative z-10 shrink-0 cursor-row-resize group flex items-center justify-center focus-visible:outline-none select-none"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-[1px] w-full transition-colors ${
+                    resizingAxis === 'y'
+                      ? 'bg-[#F5792A]'
+                      : 'bg-[#262C3A] group-hover:bg-[#F5792A]/80 group-focus-visible:bg-[#F5792A]'
+                  }`}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`absolute h-[3px] w-9 rounded-full transition-colors ${
+                    resizingAxis === 'y'
+                      ? 'bg-[#F5792A]'
+                      : 'bg-[#364055] opacity-70 group-hover:opacity-100 group-hover:bg-[#F5792A]'
+                  }`}
+                />
+              </div>
+
+              {/* Bottom right panel: Dedicated resizable collapsible 2x2 preview */}
+              <div
+                style={
+                  previewExpanded
+                    ? { height: `${clampedPreviewHeight}px` }
+                    : undefined
+                }
+                className="bg-[#13161D] shrink-0 flex flex-col overflow-hidden"
+              >
+                <div className="px-4 py-1.5 flex items-center justify-between gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={onTogglePreviewExpanded}
-                    className="inline-flex items-center gap-2 text-xs font-medium text-[#CBD3E1] hover:text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 text-xs font-medium text-[#CBD3E1] hover:text-white transition-colors cursor-pointer min-w-0"
                   >
-                    <LayoutGrid className="w-3.5 h-3.5 text-[#F5792A]" />
-                    <span>{t('feed.previewTitle')}</span>
+                    <LayoutGrid className="w-3.5 h-3.5 text-[#F5792A] shrink-0" />
+                    <span className="whitespace-nowrap">{t('feed.previewTitle')}</span>
                     {latestPreviewSnapshot && (
-                      <span className="text-[11px] text-[#7E899E] font-normal hidden sm:inline">
+                      <span className="text-[11px] text-[#7E899E] font-normal truncate hidden sm:inline">
                         · {latestPreviewSnapshot.activeObject} ({latestPreviewSnapshot.capturedAt})
                       </span>
                     )}
                     {previewExpanded ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-[#7E899E]" />
+                      <ChevronDown className="w-3.5 h-3.5 text-[#7E899E] shrink-0" />
                     ) : (
-                      <ChevronUp className="w-3.5 h-3.5 text-[#7E899E]" />
+                      <ChevronUp className="w-3.5 h-3.5 text-[#7E899E] shrink-0" />
                     )}
                   </button>
 
@@ -522,14 +872,14 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     type="button"
                     onClick={onCapturePreview}
                     disabled={isBusy}
-                    className="h-6 px-2 rounded bg-[#1A1F29] border border-[#262C3A] text-[11px] font-medium text-[#CBD3E1] hover:text-white hover:border-[#3A4459] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45"
+                    className="h-6 px-2 rounded bg-[#1A1F29] border border-[#262C3A] text-[11px] font-medium text-[#CBD3E1] hover:text-white hover:border-[#3A4459] transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45"
                   >
                     {t('feed.refreshPreview')}
                   </button>
                 </div>
 
                 {previewExpanded && (
-                  <div className="px-4 pb-2.5 pt-1 max-h-[210px] overflow-y-auto">
+                  <div className="flex-1 min-h-0 px-4 pb-2.5 pt-0.5 overflow-hidden">
                     {latestPreviewSnapshot ? (
                       <PreviewGrid2x2
                         objects={
@@ -537,6 +887,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                           currentSceneObjects
                         }
                         compact
+                        fillHeight
                       />
                     ) : (
                       <div className="rounded-md bg-[#101319] border border-[#222836] px-3 py-2 text-[11px] text-[#7E899E]">
