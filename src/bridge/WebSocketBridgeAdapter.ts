@@ -239,10 +239,13 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
         this.status = 'idle';
         this.lastError = null;
         this.emitStatus();
-        void this.refreshSceneFromServer().catch(() => {
-          // Optional initial sync
-        });
-        resolve();
+        void this.refreshSceneFromServer()
+          .catch(() => {
+            // Optional initial sync
+          })
+          .finally(() => {
+            resolve();
+          });
       };
 
       ws.onmessage = (event: MessageEvent) => {
@@ -399,20 +402,28 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
     });
   }
 
+  private applySnapshot(snap: SceneSnapshot): void {
+    this.cachedSnapshot = snap;
+    this.digest = {
+      revision: snap.revision ?? this.digest.revision,
+      objectCount: snap.objects?.length ?? 0,
+      activeObject:
+        snap.objects?.find((o) => o.selectedInViewport)?.name ?? '—',
+      blenderVersion: snap.blenderVersion ?? '4.2+',
+      lastUpdated: snap.capturedAt ?? formatNow(),
+    };
+    this.emitStatus();
+  }
+
+  async refreshScene(): Promise<SceneSnapshot> {
+    await this.refreshSceneFromServer();
+    return this.getSceneSnapshot();
+  }
+
   private async refreshSceneFromServer(): Promise<void> {
     const res = await this.sendRpc('get_scene', {});
     if (res.snapshot && typeof res.snapshot === 'object') {
-      const snap = res.snapshot as SceneSnapshot;
-      this.cachedSnapshot = snap;
-      this.digest = {
-        revision: snap.revision ?? this.digest.revision,
-        objectCount: snap.objects?.length ?? 0,
-        activeObject:
-          snap.objects?.find((o) => o.selectedInViewport)?.name ?? '—',
-        blenderVersion: snap.blenderVersion ?? '4.2+',
-        lastUpdated: snap.capturedAt ?? formatNow(),
-      };
-      this.emitStatus();
+      this.applySnapshot(res.snapshot as SceneSnapshot);
     }
   }
 
@@ -585,6 +596,9 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
       autoCheckpoint: this.settings.autoCheckpointBeforeAi,
       strategy: this.settings.checkpointStrategy,
     });
+    if (res.snapshot && typeof res.snapshot === 'object') {
+      this.applySnapshot(res.snapshot as SceneSnapshot);
+    }
     return {
       id: makeReqId('evt_ws_kit'),
       timestamp: formatNow(),
@@ -626,7 +640,7 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
   async runMacro(macro: DeckMacro, dryRun: boolean): Promise<BridgeEvent> {
     const isEn = this.locale === 'en';
     const start = performance.now();
-    await this.sendRpc('run_macro', {
+    const res = await this.sendRpc('run_macro', {
       id: macro.id,
       name: macro.name,
       code: macro.code,
@@ -634,6 +648,9 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
       autoCheckpoint: this.settings.autoCheckpointBeforeAi,
       strategy: this.settings.checkpointStrategy,
     });
+    if (res.snapshot && typeof res.snapshot === 'object') {
+      this.applySnapshot(res.snapshot as SceneSnapshot);
+    }
     return {
       id: makeReqId('evt_ws_macro'),
       timestamp: formatNow(),

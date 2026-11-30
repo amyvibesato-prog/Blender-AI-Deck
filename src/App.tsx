@@ -433,8 +433,21 @@ export default function App() {
         syncSceneFromBridge(activeBridge, false);
       });
     } else {
-      setBridgeStatus(activeBridge.getStatus());
-      syncSceneFromBridge(activeBridge, false);
+      if (activeBridge.getWsConnectionState() === 'disconnected') {
+        void activeBridge
+          .connect(bridgeSettings.wsUrl)
+          .then(() => {
+            setBridgeStatus(activeBridge.getStatus());
+            syncSceneFromBridge(activeBridge, false);
+          })
+          .catch(() => {
+            setBridgeStatus(activeBridge.getStatus());
+            syncSceneFromBridge(activeBridge, false);
+          });
+      } else {
+        setBridgeStatus(activeBridge.getStatus());
+        syncSceneFromBridge(activeBridge, false);
+      }
     }
 
     return () => {
@@ -992,7 +1005,14 @@ export default function App() {
     updateSettings,
   ]);
 
-  const handleRefreshScene = useCallback(() => {
+  const handleRefreshScene = useCallback(async () => {
+    if (activeBridge.mode === 'websocket' && activeBridge instanceof WebSocketBridgeAdapter) {
+      try {
+        await activeBridge.refreshScene();
+      } catch {
+        // Ignore and show current cached/error state
+      }
+    }
     syncSceneFromBridge(activeBridge, false);
     const snap = activeBridge.getSceneSnapshot();
     pushToast(
