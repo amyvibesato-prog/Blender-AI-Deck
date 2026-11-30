@@ -32,6 +32,9 @@ import { BUILT_IN_MACROS } from './data/blKitCatalog';
 import { I18nProvider, translate } from './i18n/I18nContext';
 import type { Locale, TranslationKey } from './i18n/types';
 import { IndexedDBAdapter } from './storage/IndexedDBAdapter';
+import { NativeFsAdapter } from './storage/NativeFsAdapter';
+import type { StorageAdapter } from './storage/StorageAdapter';
+import './types/desktopBridge';
 import type {
   ActiveExecution,
   BridgeConnectionStatus,
@@ -174,9 +177,12 @@ async function copyTextSafe(text: string): Promise<boolean> {
 }
 
 export default function App() {
-  const storageRef = useRef<IndexedDBAdapter | null>(null);
+  const storageRef = useRef<StorageAdapter | null>(null);
   if (!storageRef.current) {
-    storageRef.current = new IndexedDBAdapter();
+    storageRef.current =
+      typeof window !== 'undefined' && window.blenderDeckDesktop?.isDesktopApp
+        ? new NativeFsAdapter()
+        : new IndexedDBAdapter();
   }
 
   const mockBridgeRef = useRef<MockBridgeAdapter | null>(null);
@@ -350,6 +356,7 @@ export default function App() {
 
       if (savedMode) {
         setWindowMode(savedMode);
+        void window.blenderDeckDesktop?.setWindowMode(savedMode);
       }
 
       if (savedScope) {
@@ -476,12 +483,14 @@ export default function App() {
   const setAndPersistWindowMode = useCallback((mode: WindowMode) => {
     setWindowMode(mode);
     void storageRef.current?.saveUiMode(mode);
+    void window.blenderDeckDesktop?.setWindowMode(mode);
   }, []);
 
   const toggleWindowMode = useCallback(() => {
     setWindowMode((prev) => {
       const next: WindowMode = prev === 'deck' ? 'hud' : 'deck';
       void storageRef.current?.saveUiMode(next);
+      void window.blenderDeckDesktop?.setWindowMode(next);
       return next;
     });
   }, []);
@@ -491,10 +500,20 @@ export default function App() {
       const nextAlwaysOnTop = !prev.alwaysOnTop;
       const next = { ...prev, alwaysOnTop: nextAlwaysOnTop };
       void storageRef.current?.saveSettings(next);
+      void window.blenderDeckDesktop?.setAlwaysOnTop(nextAlwaysOnTop);
       pushToast(nextAlwaysOnTop ? t('toasts.pinOn') : t('toasts.pinOff'), 'info');
       return next;
     });
   }, [pushToast, t]);
+
+  useEffect(() => {
+    const desktop = window.blenderDeckDesktop;
+    if (!desktop?.onTrayModeChange) return;
+    return desktop.onTrayModeChange((mode) => {
+      setWindowMode(mode);
+      void storageRef.current?.saveUiMode(mode);
+    });
+  }, []);
 
   const handleBridgeModeChange = useCallback(
     (mode: BridgeMode) => {

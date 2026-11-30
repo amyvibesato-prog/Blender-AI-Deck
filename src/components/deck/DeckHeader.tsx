@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { GripVertical, Minimize2, Pin } from 'lucide-react';
+import { GripVertical, Minimize2, Pin, X } from 'lucide-react';
 import { useI18n } from '../../i18n/I18nContext';
 import type { Locale, TranslationKey } from '../../i18n/types';
 import type { BridgeMode, DeckTab } from '../../types';
@@ -79,7 +79,7 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
           }
         }}
         title={t('header.dragWindowTitle')}
-        className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 select-none ${
+        className={`app-drag-region px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 select-none ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
@@ -187,6 +187,18 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
             <Minimize2 className="w-3.5 h-3.5 text-[#9EA8BC]" />
             <span>{t('header.collapseHud')}</span>
           </button>
+
+          {typeof window !== 'undefined' && window.blenderDeckDesktop?.isDesktopApp && (
+            <button
+              type="button"
+              onClick={() => void window.blenderDeckDesktop?.minimizeToTray()}
+              title={locale === 'en' ? 'Hide to Tray' : 'Сховати в трей'}
+              aria-label={locale === 'en' ? 'Hide to Tray' : 'Сховати в трей'}
+              className="w-8 h-8 rounded-md bg-[#1A1F29] border border-[#262C3A] text-[#9EA8BC] hover:text-white hover:bg-[#222836] hover:border-[#364055] flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

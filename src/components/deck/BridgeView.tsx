@@ -293,7 +293,7 @@ export const BridgeView: React.FC<BridgeViewProps> = ({
       const result = parseAndValidateConfigJson(text, locale);
       if (result.ok) {
         onRequestImportConfig(result.config);
-      } else {
+      } else if ('error' in result) {
         onImportError(result.error);
       }
     };

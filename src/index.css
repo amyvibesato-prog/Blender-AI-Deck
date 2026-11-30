@@ -17,6 +17,24 @@
   }
 }
 
+/* Native Electron frameless window drag region */
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-drag-region button,
+.app-drag-region input,
+.app-drag-region textarea,
+.app-drag-region select,
+.app-drag-region a,
+.app-drag-region [role='button'],
+.app-drag-region [role='switch'],
+.app-drag-region [role='tab'],
+.app-drag-region [role='combobox'],
+.app-drag-region [data-no-drag='true'] {
+  -webkit-app-region: no-drag;
+}
+
 /* Compact engineering scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

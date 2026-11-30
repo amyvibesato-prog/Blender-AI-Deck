@@ -86,7 +86,7 @@ export const CompactHud: React.FC<CompactHudProps> = ({
         }
       }}
       title={t('hud.dragHudTitle')}
-      className={`w-full min-h-[56px] rounded-xl bg-[#13161D] border border-[#262C3A] px-3 py-2 flex items-center justify-between gap-2.5 relative overflow-hidden select-none ${
+      className={`app-drag-region w-full min-h-[56px] rounded-xl bg-[#13161D] border border-[#262C3A] px-3 py-2 flex items-center justify-between gap-2.5 relative overflow-hidden select-none ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
     >

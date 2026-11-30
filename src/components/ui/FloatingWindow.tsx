@@ -451,6 +451,27 @@ export const FloatingWindow: React.FC<FloatingWindowProps> = ({
     [mode, onCommitDeckRect, onCommitHudRect]
   );
 
+  const isDesktop =
+    typeof window !== 'undefined' &&
+    Boolean(window.blenderDeckDesktop?.isDesktopApp);
+
+  if (isDesktop) {
+    return (
+      <section
+        aria-label={ariaLabel}
+        className="w-screen h-screen bg-[#13161D] border border-[#262C3A] flex flex-col overflow-hidden"
+      >
+        {children({
+          onDragStart: () => {},
+          onResetLayout: () => {
+            void window.blenderDeckDesktop?.resetWindowBounds(mode);
+          },
+          isDragging: false,
+        })}
+      </section>
+    );
+  }
+
   if (mode === 'hud') {
     return (
       <section
