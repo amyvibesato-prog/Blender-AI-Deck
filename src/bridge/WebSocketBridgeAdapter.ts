@@ -33,9 +33,13 @@ interface WsRpcFrame {
 
 interface WsRpcResponse {
   id?: string;
+  type?: string;
   ok?: boolean;
   result?: Record<string, unknown>;
   error?: string;
+  event?: BridgeEvent;
+  snapshot?: SceneSnapshot;
+  checkpoint?: SceneCheckpoint;
 }
 
 interface PendingRpc {
@@ -67,6 +71,7 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
   private activeExecution: ActiveExecution | null = null;
   private lastError: string | null = null;
   private listeners = new Set<BridgeStatusListener>();
+  private externalEventListeners = new Set<(event: BridgeEvent) => void>();
   private pending = new Map<string, PendingRpc>();
   private reconnectTimerId: number | null = null;
   private reconnectAttempt = 0;
@@ -341,6 +346,25 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
       return;
     }
 
+    if (parsed.type === 'mcp_event') {
+      if (parsed.checkpoint) {
+        const exists = this.cachedCheckpoints.some((c) => c.id === parsed.checkpoint!.id);
+        if (!exists) {
+          this.cachedCheckpoints = [...this.cachedCheckpoints, parsed.checkpoint];
+          this.activeCheckpointId = parsed.checkpoint.id;
+        }
+      }
+      if (parsed.snapshot) {
+        this.applySnapshot(parsed.snapshot);
+      }
+      if (parsed.event) {
+        for (const listener of this.externalEventListeners) {
+          listener(parsed.event);
+        }
+      }
+      return;
+    }
+
     if (!parsed.id) return;
     const entry = this.pending.get(parsed.id);
     if (!entry) return;
@@ -489,6 +513,13 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  onExternalEvent(listener: (event: BridgeEvent) => void): () => void {
+    this.externalEventListeners.add(listener);
+    return () => {
+      this.externalEventListeners.delete(listener);
     };
   }
 

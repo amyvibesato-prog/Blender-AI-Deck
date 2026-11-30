@@ -481,8 +481,14 @@ export const ContextView: React.FC<ContextViewProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => toggleCollapseCollection(collection.id)}
-                          className="flex-1 min-w-0 text-left text-xs font-semibold text-[#E6EAF2] truncate cursor-pointer"
+                          onClick={() =>
+                            handleToggleCollection(collection.id, allObjects)
+                          }
+                          disabled={
+                            config.mode === 'selected' && eligibleObjects.length === 0
+                          }
+                          title={t('context.collectionAria', { name: collection.name })}
+                          className="flex-1 min-w-0 text-left text-xs font-semibold text-[#E6EAF2] hover:text-[#F5792A] transition-colors truncate cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {collection.name}
                         </button>

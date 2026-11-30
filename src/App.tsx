@@ -640,6 +640,14 @@ export default function App() {
     [activeBridge, syncSceneFromBridge]
   );
 
+  useEffect(() => {
+    const ws = wsBridgeRef.current;
+    if (!ws) return;
+    return ws.onExternalEvent((evt) => {
+      appendEvent(evt, false);
+    });
+  }, [appendEvent]);
+
   const handleCopyWithToast = useCallback(
     async (text: string, title: string, description?: string) => {
       const ok = await copyTextSafe(text);
