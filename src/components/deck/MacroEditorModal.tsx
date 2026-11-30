@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Terminal, X } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
 import type { DeckMacro, MacroCategory } from '../../types';
 import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
 
@@ -20,26 +21,30 @@ interface MacroEditorModalProps {
   onCancel: () => void;
 }
 
-const CATEGORY_OPTIONS: CustomSelectOption<MacroCategory>[] = [
-  { value: 'custom', label: 'Власні' },
-  { value: 'lighting', label: 'Світло' },
-  { value: 'geometry', label: 'Геометрія' },
-  { value: 'scene', label: 'Сцена' },
-  { value: 'render', label: 'Рендер' },
-];
-
 export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
   isOpen,
   initialMacro,
   onSave,
   onCancel,
 }) => {
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<MacroCategory>('custom');
   const [description, setDescription] = useState('');
   const [savedTokens, setSavedTokens] = useState('150');
   const [code, setCode] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const categoryOptions = useMemo<CustomSelectOption<MacroCategory>[]>(
+    () => [
+      { value: 'custom', label: t('macros.catCustom') },
+      { value: 'lighting', label: t('macros.catLighting') },
+      { value: 'geometry', label: t('macros.catGeometry') },
+      { value: 'scene', label: t('macros.catScene') },
+      { value: 'render', label: t('macros.catRender') },
+    ],
+    [t]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -55,11 +60,11 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
       setDescription('');
       setSavedTokens('150');
       setCode(
-        `from blender_mcp import bl_kit\n\n# Короткий Python-скрипт для Blender 4.2+\n`
+        `from blender_mcp import bl_kit\n\n${t('macroEditor.defaultCodeComment')}\n`
       );
     }
     setErrorMessage(null);
-  }, [isOpen, initialMacro]);
+  }, [isOpen, initialMacro, t]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,11 +89,11 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
     const parsedTokens = Math.max(0, Math.min(5000, Math.round(Number(savedTokens) || 0)));
 
     if (!trimmedName) {
-      setErrorMessage('Вкажіть назву макроса.');
+      setErrorMessage(t('macroEditor.errName'));
       return;
     }
     if (!trimmedCode) {
-      setErrorMessage('Додайте Python-код (bl_kit / bpy) для виконання.');
+      setErrorMessage(t('macroEditor.errCode'));
       return;
     }
 
@@ -96,7 +101,7 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
       id: isEditing ? initialMacro?.id : undefined,
       name: trimmedName,
       description:
-        description.trim() || 'Користувацький макрос для швидкої дії у Blender.',
+        description.trim() || t('macroEditor.defaultDesc'),
       category,
       estimatedSavedTokens: parsedTokens || 120,
       code: trimmedCode,
@@ -126,13 +131,13 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
               id="macro-editor-title"
               className="text-sm font-semibold text-[#F1F4F9] truncate"
             >
-              {isEditing ? 'Редагувати макрос' : 'Новий власний макрос'}
+              {isEditing ? t('macroEditor.editTitle') : t('macroEditor.newTitle')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Закрити редактор"
+            aria-label={t('macroEditor.closeAria')}
             className="p-1 rounded-md text-[#7E899E] hover:text-[#E6EAF2] hover:bg-[#1A1F29] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -153,7 +158,7 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
                   htmlFor="macro-name-input"
                   className="block text-[11px] font-medium text-[#9EA8BC] mb-1"
                 >
-                  Назва
+                  {t('macroEditor.nameLabel')}
                 </label>
                 <input
                   id="macro-name-input"
@@ -163,7 +168,7 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
                     setName(e.target.value);
                     setErrorMessage(null);
                   }}
-                  placeholder="Напр., Швидкий рендер-пресет AgX"
+                  placeholder={t('macroEditor.namePlaceholder')}
                   maxLength={70}
                   className="w-full h-8 px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs text-[#E6EAF2] placeholder:text-[#667085] focus:outline-none focus:border-[#F5792A]/70"
                 />
@@ -171,13 +176,13 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
 
               <div>
                 <span className="block text-[11px] font-medium text-[#9EA8BC] mb-1">
-                  Категорія
+                  {t('macroEditor.categoryLabel')}
                 </span>
                 <CustomSelect<MacroCategory>
                   value={category}
-                  options={CATEGORY_OPTIONS}
+                  options={categoryOptions}
                   onChange={setCategory}
-                  ariaLabel="Категорія макроса"
+                  ariaLabel={t('macroEditor.categoryAria')}
                   className="w-full"
                 />
               </div>
@@ -189,14 +194,14 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
                   htmlFor="macro-desc-input"
                   className="block text-[11px] font-medium text-[#9EA8BC] mb-1"
                 >
-                  Короткий опис
+                  {t('macroEditor.descLabel')}
                 </label>
                 <input
                   id="macro-desc-input"
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Що саме виконує макрос у сцені Blender..."
+                  placeholder={t('macroEditor.descPlaceholder')}
                   maxLength={140}
                   className="w-full h-8 px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs text-[#E6EAF2] placeholder:text-[#667085] focus:outline-none focus:border-[#F5792A]/70"
                 />
@@ -207,7 +212,7 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
                   htmlFor="macro-tokens-input"
                   className="block text-[11px] font-medium text-[#9EA8BC] mb-1"
                 >
-                  Економія (tok)
+                  {t('macroEditor.tokensLabel')}
                 </label>
                 <input
                   id="macro-tokens-input"
@@ -228,10 +233,10 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
                   htmlFor="macro-code-textarea"
                   className="text-[11px] font-medium text-[#9EA8BC]"
                 >
-                  Код Python (bl_kit / bpy)
+                  {t('macroEditor.codeLabel')}
                 </label>
                 <span className="font-mono text-[10.5px] text-[#6E788C]">
-                  0 LLM tok при запуску
+                  {t('macroEditor.zeroCostHint')}
                 </span>
               </div>
               <textarea
@@ -255,13 +260,13 @@ export const MacroEditorModal: React.FC<MacroEditorModalProps> = ({
               onClick={onCancel}
               className="h-8 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#CBD3E1] hover:bg-[#222836] hover:text-white transition-colors cursor-pointer"
             >
-              Скасувати
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               className="h-8 px-3.5 rounded-md bg-[#F5792A] text-[#0B0D11] text-xs font-semibold hover:bg-[#FF883E] transition-colors cursor-pointer"
             >
-              {isEditing ? 'Зберегти зміни' : 'Створити макрос'}
+              {isEditing ? t('macroEditor.saveChanges') : t('macroEditor.createMacro')}
             </button>
           </div>
         </form>

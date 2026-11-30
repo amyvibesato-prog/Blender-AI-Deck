@@ -12,6 +12,8 @@ import {
   Send,
   X,
 } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
+import type { TranslationKey } from '../../i18n/types';
 import type {
   ContextScopeConfig,
   ContextScopeMode,
@@ -42,10 +44,10 @@ interface ContextViewProps {
   ) => void;
 }
 
-const SCOPE_MODES: { value: ContextScopeMode; label: string }[] = [
-  { value: 'all', label: 'Уся сцена' },
-  { value: 'collections', label: 'Вибрані колекції' },
-  { value: 'selected', label: 'Тільки виділене' },
+const SCOPE_MODE_KEYS: { value: ContextScopeMode; labelKey: TranslationKey }[] = [
+  { value: 'all', labelKey: 'context.modeAll' },
+  { value: 'collections', labelKey: 'context.modeCollections' },
+  { value: 'selected', labelKey: 'context.modeSelected' },
 ];
 
 const COLLECTION_DOT_CLASS: Record<SceneCollection['colorTag'], string> = {
@@ -112,8 +114,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
   onCopyDigest,
   onApplyScope,
 }) => {
+  const { locale, t } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedCollectionIds, setCollapsedCollectionIds] = useState<string[]>([]);
+  const numberLocale = locale === 'en' ? 'en-US' : 'uk-UA';
 
   const filteredObjects = useMemo(
     () =>
@@ -302,10 +306,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
         {/* Segmented scope mode switcher */}
         <div
           role="group"
-          aria-label="Режим охоплення сцени"
+          aria-label={t('context.scopeAria')}
           className="inline-flex items-center p-0.5 rounded-md bg-[#161A23] border border-[#262C3A]"
         >
-          {SCOPE_MODES.map((item) => {
+          {SCOPE_MODE_KEYS.map((item) => {
             const active = config.mode === item.value;
             return (
               <button
@@ -319,7 +323,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                     : 'text-[#8C96AA] hover:text-[#E6EAF2]'
                 }`}
               >
-                {item.label}
+                {t(item.labelKey)}
               </button>
             );
           })}
@@ -336,15 +340,15 @@ export const ContextView: React.FC<ContextViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Пошук об'єкта..."
-              aria-label="Пошук об'єкта у сцені"
+              placeholder={t('context.searchPlaceholder')}
+              aria-label={t('context.searchAria')}
               className="w-full h-7 pl-8 pr-7 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs text-[#E6EAF2] placeholder:text-[#6E788C] focus:outline-none focus:border-[#F5792A]/70 transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Очистити пошук"
+                aria-label={t('context.clearSearchAria')}
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[#7E899E] hover:text-white cursor-pointer"
               >
                 <X className="w-3 h-3" />
@@ -357,21 +361,21 @@ export const ContextView: React.FC<ContextViewProps> = ({
             onClick={onRefreshScene}
             disabled={isBusy}
             className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#E6EAF2] hover:bg-[#222938] hover:border-[#3A4459] transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45"
-            title="Синхронізувати дерево об'єктів із поточною сценою Blender"
+            title={t('context.refreshSceneTitle')}
           >
             <RefreshCw className="w-3 h-3 text-[#9EA8BC]" />
-            <span>Оновити зі сцени</span>
+            <span>{t('context.refreshScene')}</span>
           </button>
         </div>
       </div>
 
       {/* Main Split Workspace */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-        {/* Left Pane: Scene Tree (Колекції та об'єкти) */}
+        {/* Left Pane: Scene Tree (Collections & objects) */}
         <div className="md:w-[325px] shrink-0 border-b md:border-b-0 md:border-r border-[#262C3A] bg-[#13161D] flex flex-col min-h-[190px] md:min-h-0">
           <div className="px-3 py-2 border-b border-[#1E2330] flex items-center justify-between gap-2 shrink-0">
             <span className="text-xs font-medium text-[#CBD3E1]">
-              Колекції та обʼєкти
+              {t('context.treeTitle')}
             </span>
             <span className="font-mono tabular-nums text-[11px] text-[#7E899E]">
               {filteredObjects.length} / {snapshot.objects.length}
@@ -380,8 +384,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
 
           {config.mode === 'selected' && (
             <div className="px-3 py-1.5 bg-[#171C27] border-b border-[#1E2330] flex items-center justify-between gap-2 text-[11px] text-[#9EA8BC] shrink-0">
-              <span>Виділено у вʼюпорті: {totalViewportSelected}</span>
-              <span className="text-[#F5792A]">Клік по прицілу перемикає</span>
+              <span>
+                {t('context.viewportSelected', { count: totalViewportSelected })}
+              </span>
+              <span className="text-[#F5792A]">{t('context.crosshairHint')}</span>
             </div>
           )}
 
@@ -389,10 +395,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
             {snapshot.objects.length === 0 ? (
               <div className="h-full min-h-[160px] flex flex-col items-center justify-center text-center px-5 py-6">
                 <p className="text-xs font-medium text-[#CBD3E1]">
-                  Сцена порожня або міст відключено
+                  {t('context.emptySceneTitle')}
                 </p>
                 <p className="mt-1 text-[11px] text-[#7E899E] leading-relaxed">
-                  Перевірте підключення мосту MCP або натисніть «Оновити зі сцени».
+                  {t('context.emptySceneDesc')}
                 </p>
               </div>
             ) : (
@@ -427,8 +433,8 @@ export const ContextView: React.FC<ContextViewProps> = ({
                           onClick={() => toggleCollapseCollection(collection.id)}
                           aria-label={
                             isCollapsed
-                              ? `Розгорнути колекцію ${collection.name}`
-                              : `Згорнути колекцію ${collection.name}`
+                              ? t('context.expandCollectionAria', { name: collection.name })
+                              : t('context.collapseCollectionAria', { name: collection.name })
                           }
                           className="p-0.5 text-[#7E899E] hover:text-white cursor-pointer"
                         >
@@ -447,7 +453,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                               ? 'mixed'
                               : checkState === 'checked'
                           }
-                          aria-label={`Колекція ${collection.name}`}
+                          aria-label={t('context.collectionAria', { name: collection.name })}
                           onClick={() =>
                             handleToggleCollection(collection.id, allObjects)
                           }
@@ -516,7 +522,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                                   type="button"
                                   role="checkbox"
                                   aria-checked={included}
-                                  aria-label={`Включити ${obj.name} у контекст`}
+                                  aria-label={t('context.includeObjectAria', { name: obj.name })}
                                   onClick={() => handleToggleObject(obj)}
                                   className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                                     included
@@ -551,10 +557,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
                                   onClick={() => onToggleViewportSelection(obj.id)}
                                   title={
                                     obj.selectedInViewport
-                                      ? 'Виділено у вʼюпорті (натисніть, щоб зняти виділення)'
-                                      : 'Не виділено у вʼюпорті (натисніть, щоб виділити для тесту)'
+                                      ? t('context.crosshairSelectedTitle')
+                                      : t('context.crosshairUnselectedTitle')
                                   }
-                                  aria-label={`Виділення у вʼюпорті для ${obj.name}`}
+                                  aria-label={t('context.crosshairAria', { name: obj.name })}
                                   aria-pressed={obj.selectedInViewport}
                                   className={`p-1 rounded transition-colors shrink-0 cursor-pointer ${
                                     obj.selectedInViewport
@@ -587,14 +593,14 @@ export const ContextView: React.FC<ContextViewProps> = ({
                   <span className="text-[#E6EAF2]">
                     Digest:{' '}
                     <strong className="text-[#F5792A] font-semibold">
-                      ~{tokenStats.digestTokens.toLocaleString('uk-UA')} tok
+                      ~{tokenStats.digestTokens.toLocaleString(numberLocale)} {t('common.tok')}
                     </strong>
                   </span>
                   <span className="text-[#4B5568]" aria-hidden="true">
                     vs
                   </span>
                   <span className="text-[#8C96AA]">
-                    Сирий JSON: ~{tokenStats.rawJsonTokens.toLocaleString('uk-UA')} tok
+                    {t('context.rawJson')} ~{tokenStats.rawJsonTokens.toLocaleString(numberLocale)} {t('common.tok')}
                   </span>
                 </div>
 
@@ -606,8 +612,8 @@ export const ContextView: React.FC<ContextViewProps> = ({
                   }`}
                 >
                   {tokenStats.savingsPercent > 0
-                    ? `Економія −${tokenStats.savingsPercent}%`
-                    : 'Економія 0%'}
+                    ? t('context.savingsPrefix', { percent: tokenStats.savingsPercent })
+                    : t('context.savingsZero')}
                 </span>
               </div>
 
@@ -616,7 +622,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                 <div
                   className="h-2 w-full rounded-full bg-[#232A38] overflow-hidden"
                   role="img"
-                  aria-label={`Компактний Digest займає ${digestBarPercent}% від обсягу сирого JSON`}
+                  aria-label={t('context.tokenBarAria', { percent: digestBarPercent })}
                 >
                   <div
                     className="h-full rounded-full bg-[#22C55E] transition-all duration-200"
@@ -624,8 +630,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
                   />
                 </div>
                 <div className="flex items-center justify-between text-[10.5px] text-[#7E899E] font-mono tabular-nums">
-                  <span>Компактний Digest ({digestBarPercent}%)</span>
-                  <span>Повний дамп bpy.data.objects (100%)</span>
+                  <span>
+                    {t('context.compactDigestLabel', { percent: digestBarPercent })}
+                  </span>
+                  <span>{t('context.fullDumpLabel')}</span>
                 </div>
               </div>
             </div>
@@ -633,13 +641,13 @@ export const ContextView: React.FC<ContextViewProps> = ({
             {/* Format Toggles */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-medium text-[#7E899E] mr-1">
-                Поля Digest:
+                {t('context.fieldsLabel')}
               </span>
               {(
                 [
-                  { key: 'includeMaterials', label: 'Матеріали' },
-                  { key: 'includeDimensions', label: 'Габарити (dim)' },
-                  { key: 'includeRotation', label: 'Поворот (rot)' },
+                  { key: 'includeMaterials', labelKey: 'context.fieldMaterials' as TranslationKey },
+                  { key: 'includeDimensions', labelKey: 'context.fieldDimensions' as TranslationKey },
+                  { key: 'includeRotation', labelKey: 'context.fieldRotation' as TranslationKey },
                 ] as const
               ).map((toggle) => {
                 const enabled = config[toggle.key];
@@ -670,7 +678,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                     >
                       {enabled && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                     </span>
-                    <span>{toggle.label}</span>
+                    <span>{t(toggle.labelKey)}</span>
                   </button>
                 );
               })}
@@ -680,9 +688,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
             {hasDigest ? (
               <div className="rounded-lg bg-[#0D1016] border border-[#222836] overflow-hidden flex flex-col">
                 <div className="px-3 py-1.5 border-b border-[#1E2432] flex items-center justify-between text-[11px] text-[#7E899E]">
-                  <span>Scene Digest · текст для LLM</span>
+                  <span>{t('context.digestHeader')}</span>
                   <span className="font-mono tabular-nums">
-                    {tokenStats.digestLines} рядк. · {tokenStats.digestChars} симв.
+                    {tokenStats.digestLines} {t('common.linesShort')} ·{' '}
+                    {tokenStats.digestChars} {t('common.charsShort')}
                   </span>
                 </div>
                 <pre className="p-3 overflow-x-auto max-h-[215px] overflow-y-auto font-mono text-[11.5px] leading-[1.65] tabular-nums">
@@ -696,21 +705,21 @@ export const ContextView: React.FC<ContextViewProps> = ({
             ) : (
               <div className="rounded-lg bg-[#0D1016] border border-[#222836] px-5 py-8 text-center">
                 <p className="text-xs font-medium text-[#CBD3E1]">
-                  Жоден обʼєкт не потрапив у Scene Digest
+                  {t('context.emptyDigestTitle')}
                 </p>
                 <p className="mt-1 text-[11px] text-[#7E899E] max-w-[340px] mx-auto leading-relaxed">
                   {searchQuery.trim()
-                    ? 'За пошуковим запитом нічого не знайдено. Змініть текст пошуку або скиньте фільтр.'
+                    ? t('context.emptyDigestSearch')
                     : config.mode === 'selected'
-                      ? 'У вʼюпорті немає виділених обʼєктів. Натисніть значок прицілу біля обʼєктів ліворуч або змініть режим.'
-                      : 'Позначте принаймні одну колекцію або обʼєкт у дереві сцени ліворуч.'}
+                      ? t('context.emptyDigestSelected')
+                      : t('context.emptyDigestDefault')}
                 </p>
                 <button
                   type="button"
                   onClick={handleResetFilters}
                   className="mt-3 h-7 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#F5792A] hover:bg-[#222938] transition-colors cursor-pointer"
                 >
-                  Увімкнути всю сцену
+                  {t('context.enableAllScene')}
                 </button>
               </div>
             )}
@@ -719,9 +728,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
           {/* Right Pane Action Bar */}
           <div className="px-4 py-2.5 border-t border-[#262C3A] bg-[#13161D] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <span className="text-[11px] text-[#7E899E]">
-              {dryRun
-                ? 'Dry Run: перевірка Scope без оновлення активного лічильника'
-                : 'Передача оновить активний лічильник токенів у Compact HUD'}
+              {dryRun ? t('context.dryRunActionHint') : t('context.liveActionHint')}
             </span>
 
             <div className="flex items-center gap-2">
@@ -732,7 +739,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#E6EAF2] hover:bg-[#222938] hover:border-[#3A4459] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Copy className="w-3.5 h-3.5 text-[#9EA8BC]" />
-                <span>Скопіювати Digest</span>
+                <span>{t('context.copyDigest')}</span>
               </button>
 
               <button
@@ -746,7 +753,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                 ) : (
                   <Send className="w-3.5 h-3.5" />
                 )}
-                <span>Передати Scope у Міст</span>
+                <span>{t('context.applyScope')}</span>
               </button>
             </div>
           </div>
@@ -756,21 +763,23 @@ export const ContextView: React.FC<ContextViewProps> = ({
       {/* Bottom Metrics Strip matching LiveFeedView */}
       <footer className="px-4 py-2 bg-[#101319] border-t border-[#262C3A] flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
         <div className="flex items-center gap-2 text-[#9EA8BC] font-mono tabular-nums flex-wrap">
-          <span className="font-sans font-medium text-[#E6EAF2]">Контекст</span>
+          <span className="font-sans font-medium text-[#E6EAF2]">
+            {t('context.footerLabel')}
+          </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             ·
           </span>
           <span>
-            У Digest:{' '}
+            {t('context.footerInDigest')}{' '}
             <strong className="font-medium text-[#E6EAF2]">
-              {filteredObjects.length} / {snapshot.objects.length} обʼєкт.
+              {filteredObjects.length} / {snapshot.objects.length} {t('common.objectsShort')}
             </strong>
           </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             •
           </span>
           <span>
-            Токени:{' '}
+            {t('context.footerTokens')}{' '}
             <strong className="font-medium text-[#E6EAF2]">
               ~{tokenStats.digestTokens}
             </strong>
@@ -779,7 +788,10 @@ export const ContextView: React.FC<ContextViewProps> = ({
 
         <div className="flex items-center gap-2 text-[11px] text-[#7E899E] font-mono tabular-nums">
           <span>
-            Blender {snapshot.blenderVersion} · рев. #{snapshot.revision}
+            {t('context.footerBlender', {
+              version: snapshot.blenderVersion,
+              rev: snapshot.revision,
+            })}
           </span>
           {dryRun && (
             <>
@@ -787,7 +799,7 @@ export const ContextView: React.FC<ContextViewProps> = ({
                 ·
               </span>
               <span className="font-sans font-medium text-[#F59E0B]">
-                Dry Run активний
+                {t('common.dryRunActive')}
               </span>
             </>
           )}

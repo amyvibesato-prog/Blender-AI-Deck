@@ -1,5 +1,7 @@
+import type { Locale } from '../i18n/types';
 import type {
   BridgeEvent,
+  BridgeSettings,
   CheckpointHistoryState,
   ContextScopeConfig,
   DeckMacro,
@@ -14,6 +16,8 @@ export interface StorageAdapter {
   clearEvents(): Promise<void>;
   getUiMode(): Promise<WindowMode | null>;
   saveUiMode(mode: WindowMode): Promise<void>;
+  getLocale(): Promise<Locale | null>;
+  saveLocale(locale: Locale): Promise<void>;
   getSettings(): Promise<DeckSettings | null>;
   saveSettings(settings: DeckSettings): Promise<void>;
   getContextScopeConfig(): Promise<ContextScopeConfig | null>;
@@ -24,4 +28,7 @@ export interface StorageAdapter {
   saveCustomMacros(macros: DeckMacro[]): Promise<void>;
   getMacroSavings(): Promise<number>;
   saveMacroSavings(totalSavedTokens: number): Promise<void>;
+  getBridgeSettings(): Promise<BridgeSettings | null>;
+  saveBridgeSettings(settings: BridgeSettings): Promise<void>;
+  clearAllData(): Promise<void>;
 }

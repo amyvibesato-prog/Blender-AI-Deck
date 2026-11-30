@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -18,11 +19,14 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Скасувати',
+  cancelLabel,
   danger = true,
   onConfirm,
   onCancel,
 }) => {
+  const { t } = useI18n();
+  const resolvedCancelLabel = cancelLabel ?? t('common.cancel');
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -73,7 +77,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Закрити вікно"
+            aria-label={t('common.closeWindow')}
             className="p-1 rounded-md text-[#7E899E] hover:text-[#E6EAF2] hover:bg-[#1A1F29] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -90,7 +94,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             onClick={onCancel}
             className="h-8 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#CBD3E1] hover:bg-[#222836] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
           >
-            {cancelLabel}
+            {resolvedCancelLabel}
           </button>
           <button
             type="button"

@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
 import type { ToastItem, ToastVariant } from '../../types';
 
 interface ToastContainerProps {
@@ -38,6 +39,8 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
   toasts,
   onDismiss,
 }) => {
+  const { t } = useI18n();
+
   if (toasts.length === 0) return null;
 
   return createPortal(
@@ -69,7 +72,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              aria-label="Закрити сповіщення"
+              aria-label={t('common.closeNotification')}
               className="p-0.5 rounded text-[#758096] hover:text-[#E6EAF2] transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />

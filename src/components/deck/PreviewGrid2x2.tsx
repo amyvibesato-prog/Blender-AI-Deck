@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useI18n } from '../../i18n/I18nContext';
 import type { SceneObject } from '../../types';
 
 interface PreviewGrid2x2Props {
@@ -101,6 +102,7 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
   compact = false,
   className = '',
 }) => {
+  const { t } = useI18n();
   const bounds = useMemo(() => computeViewportBounds(objects), [objects]);
   const hasFloor = useMemo(() => objects.some(isFloorBackdrop), [objects]);
 
@@ -408,23 +410,23 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
         <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#8C96AA]">
           <span className="truncate font-medium text-[#CBD3E1]">{label}</span>
           <span className="font-mono tabular-nums text-[#7E899E] shrink-0">
-            {objects.length} обʼєкт.
+            {objects.length} {t('common.objectsShort')}
           </span>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-1.5">
-        {/* Cell 1: КАМЕРА (Isometric Perspective) */}
+        {/* Cell 1: CAMERA (Isometric Perspective) */}
         <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
-            <span className="font-semibold text-[#CBD3E1]">КАМЕРА</span>
+            <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.camLabel')}</span>
             <span className="text-[#5B657A]">PERSP</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="w-full h-auto block"
             role="img"
-            aria-label="Вигляд з камери (ізометрична проєкція)"
+            aria-label={t('preview2x2.camAria')}
           >
             {hasFloor && (
               <polygon
@@ -475,17 +477,17 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
           </svg>
         </div>
 
-        {/* Cell 2: ЗВЕРХУ (Z) — Top-down XY */}
+        {/* Cell 2: TOP (Z) — Top-down XY */}
         <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
-            <span className="font-semibold text-[#CBD3E1]">ЗВЕРХУ (Z)</span>
+            <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.topLabel')}</span>
             <span className="text-[#5B657A]">XY</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="w-full h-auto block"
             role="img"
-            aria-label="Вигляд зверху (ортографічна проєкція XY)"
+            aria-label={t('preview2x2.topAria')}
           >
             {/* Subtle ortho grid */}
             <line
@@ -558,17 +560,17 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
           </svg>
         </div>
 
-        {/* Cell 3: СПЕРЕДУ (Y) — Front XZ */}
+        {/* Cell 3: FRONT (Y) — Front XZ */}
         <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
-            <span className="font-semibold text-[#CBD3E1]">СПЕРЕДУ (Y)</span>
+            <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.frontLabel')}</span>
             <span className="text-[#5B657A]">XZ</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="w-full h-auto block"
             role="img"
-            aria-label="Вигляд спереду (ортографічна проєкція XZ)"
+            aria-label={t('preview2x2.frontAria')}
           >
             <line
               x1={0}
@@ -624,17 +626,17 @@ export const PreviewGrid2x2: React.FC<PreviewGrid2x2Props> = ({
           </svg>
         </div>
 
-        {/* Cell 4: ЗБОКУ (X) — Side YZ */}
+        {/* Cell 4: SIDE (X) — Side YZ */}
         <div className="rounded-md bg-[#0D1016] border border-[#222836] overflow-hidden relative">
           <div className="absolute top-1 left-1.5 z-10 pointer-events-none flex items-center gap-1.5 text-[9.5px] font-mono tracking-tight text-[#8C96AA]">
-            <span className="font-semibold text-[#CBD3E1]">ЗБОКУ (X)</span>
+            <span className="font-semibold text-[#CBD3E1]">{t('preview2x2.sideLabel')}</span>
             <span className="text-[#5B657A]">YZ</span>
           </div>
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="w-full h-auto block"
             role="img"
-            aria-label="Вигляд збоку (ортографічна проєкція YZ)"
+            aria-label={t('preview2x2.sideAria')}
           >
             <line
               x1={0}

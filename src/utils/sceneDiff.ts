@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n/types';
 import type { SceneObject } from '../types';
 
 export interface SceneObjectDiff {
@@ -55,16 +56,28 @@ export function computeSceneObjectDiff(
   };
 }
 
-export function formatDiffSummaryUk(diff: SceneObjectDiff): string {
+export function formatDiffSummary(
+  diff: SceneObjectDiff,
+  locale: Locale = 'uk'
+): string {
+  const isEn = locale === 'en';
   const parts: string[] = [];
   if (diff.added.length > 0) {
-    parts.push(`+ Додано: ${diff.added.join(', ')}`);
+    parts.push(`${isEn ? '+ Added:' : '+ Додано:'} ${diff.added.join(', ')}`);
   }
   if (diff.removed.length > 0) {
-    parts.push(`− Видалено: ${diff.removed.join(', ')}`);
+    parts.push(`${isEn ? '− Removed:' : '− Видалено:'} ${diff.removed.join(', ')}`);
   }
   if (diff.modified.length > 0) {
-    parts.push(`Змінено: ${diff.modified.join(', ')}`);
+    parts.push(`${isEn ? 'Modified:' : 'Змінено:'} ${diff.modified.join(', ')}`);
   }
-  return parts.length > 0 ? parts.join(' · ') : 'Без змін геометрії';
+  return parts.length > 0
+    ? parts.join(' · ')
+    : isEn
+      ? 'No geometry changes'
+      : 'Без змін геометрії';
+}
+
+export function formatDiffSummaryUk(diff: SceneObjectDiff): string {
+  return formatDiffSummary(diff, 'uk');
 }

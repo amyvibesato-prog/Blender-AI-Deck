@@ -1,5 +1,7 @@
+import type { Locale } from '../i18n/types';
 import type {
   BridgeEvent,
+  BridgeSettings,
   CheckpointHistoryState,
   ContextScopeConfig,
   DeckMacro,
@@ -146,6 +148,15 @@ export class IndexedDBAdapter implements StorageAdapter {
     await this.setKv<WindowMode>('uiMode', mode);
   }
 
+  async getLocale(): Promise<Locale | null> {
+    const saved = await this.getKv<Locale>('locale');
+    return saved === 'uk' || saved === 'en' ? saved : null;
+  }
+
+  async saveLocale(locale: Locale): Promise<void> {
+    await this.setKv<Locale>('locale', locale);
+  }
+
   async getSettings(): Promise<DeckSettings | null> {
     return this.getKv<DeckSettings>('settings');
   }
@@ -186,5 +197,30 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async saveMacroSavings(totalSavedTokens: number): Promise<void> {
     await this.setKv<number>('macroSavingsTokens', totalSavedTokens);
+  }
+
+  async getBridgeSettings(): Promise<BridgeSettings | null> {
+    return this.getKv<BridgeSettings>('bridgeSettings');
+  }
+
+  async saveBridgeSettings(settings: BridgeSettings): Promise<void> {
+    await this.setKv<BridgeSettings>('bridgeSettings', settings);
+  }
+
+  async clearAllData(): Promise<void> {
+    this.memoryEvents = [];
+    this.memoryKv.clear();
+    try {
+      const db = await this.openDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([STORE_EVENTS, STORE_KV], 'readwrite');
+        tx.objectStore(STORE_EVENTS).clear();
+        tx.objectStore(STORE_KV).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Помилка очищення IndexedDB'));
+      });
+    } catch {
+      // Fallback already cleared in memory
+    }
   }
 }

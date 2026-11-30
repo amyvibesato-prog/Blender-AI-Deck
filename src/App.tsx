@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BridgeView } from './components/deck/BridgeView';
 import { ContextView } from './components/deck/ContextView';
 import { DeckHeader } from './components/deck/DeckHeader';
 import { HistoryView } from './components/deck/HistoryView';
@@ -8,13 +9,14 @@ import {
   type MacroFormPayload,
 } from './components/deck/MacroEditorModal';
 import { MacrosView } from './components/deck/MacrosView';
-import { PlaceholderView } from './components/deck/PlaceholderView';
+import { TokenAnalyticsView } from './components/deck/TokenAnalyticsView';
 import { CompactHud } from './components/hud/CompactHud';
 import { ConfirmModal } from './components/ui/ConfirmModal';
 import { ToastContainer } from './components/ui/ToastContainer';
 import type { BridgeAdapter } from './bridge/BridgeAdapter';
 import {
   createInitialSeedEvents,
+  HistoryStartError,
   MockBridgeAdapter,
 } from './bridge/MockBridgeAdapter';
 import {
@@ -22,17 +24,21 @@ import {
   WebSocketBridgeAdapter,
 } from './bridge/WebSocketBridgeAdapter';
 import { BUILT_IN_MACROS } from './data/blKitCatalog';
+import { I18nProvider, translate } from './i18n/I18nContext';
+import type { Locale, TranslationKey } from './i18n/types';
 import { IndexedDBAdapter } from './storage/IndexedDBAdapter';
 import type {
   ActiveExecution,
   BridgeConnectionStatus,
   BridgeEvent,
   BridgeMode,
+  BridgeSettings,
   ContextScopeConfig,
   DeckMacro,
   DeckSettings,
   DeckTab,
   EventFilterType,
+  ExportedDeckConfig,
   SceneCheckpoint,
   SceneDigestSummary,
   SceneSnapshot,
@@ -40,7 +46,13 @@ import type {
   ToastVariant,
   TokenEstimateStats,
   WindowMode,
+  WsConnectionState,
 } from './types';
+import {
+  buildExportedConfigPayload,
+  DEFAULT_BRIDGE_SETTINGS,
+  triggerConfigJsonDownload,
+} from './utils/configBackup';
 import {
   buildSceneDigest,
   DEFAULT_CONTEXT_SCOPE_CONFIG,
@@ -56,6 +68,36 @@ const DEFAULT_SETTINGS: DeckSettings = {
   activeTab: 'feed',
   previewExpanded: false,
   initialized: true,
+};
+
+const BUILT_IN_MACRO_KEYS: Record<
+  string,
+  { name: TranslationKey; description: TranslationKey }
+> = {
+  macro_three_point: {
+    name: 'builtInMacros.macro_three_point.name',
+    description: 'builtInMacros.macro_three_point.description',
+  },
+  macro_drop_z0: {
+    name: 'builtInMacros.macro_drop_z0.name',
+    description: 'builtInMacros.macro_drop_z0.description',
+  },
+  macro_bevel_smooth: {
+    name: 'builtInMacros.macro_bevel_smooth.name',
+    description: 'builtInMacros.macro_bevel_smooth.description',
+  },
+  macro_clear_col: {
+    name: 'builtInMacros.macro_clear_col.name',
+    description: 'builtInMacros.macro_clear_col.description',
+  },
+  macro_toggle_render: {
+    name: 'builtInMacros.macro_toggle_render.name',
+    description: 'builtInMacros.macro_toggle_render.description',
+  },
+  macro_preview_2x2: {
+    name: 'builtInMacros.macro_preview_2x2.name',
+    description: 'builtInMacros.macro_preview_2x2.description',
+  },
 };
 
 async function copyTextSafe(text: string): Promise<boolean> {
@@ -101,8 +143,12 @@ export default function App() {
   }
 
   const [hydrated, setHydrated] = useState(false);
+  const [locale, setLocale] = useState<Locale>('uk');
   const [windowMode, setWindowMode] = useState<WindowMode>('deck');
   const [settings, setSettings] = useState<DeckSettings>(DEFAULT_SETTINGS);
+  const [bridgeSettings, setBridgeSettings] = useState<BridgeSettings>(
+    DEFAULT_BRIDGE_SETTINGS
+  );
   const [contextScope, setContextScope] = useState<ContextScopeConfig>(
     DEFAULT_CONTEXT_SCOPE_CONFIG
   );
@@ -110,6 +156,11 @@ export default function App() {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [filter, setFilter] = useState<EventFilterType>('all');
   const [bridgeStatus, setBridgeStatus] = useState<BridgeConnectionStatus>('idle');
+  const [wsState, setWsState] = useState<WsConnectionState>('disconnected');
+  const [bridgeLastError, setBridgeLastError] = useState<string | null>(null);
+  const [lastPingMs, setLastPingMs] = useState<number | null>(null);
+  const [isPinging, setIsPinging] = useState(false);
+  const [isConnectingWs, setIsConnectingWs] = useState(false);
   const [activeExecution, setActiveExecution] = useState<ActiveExecution | null>(null);
   const [sceneDigest, setSceneDigest] = useState<SceneDigestSummary>(() =>
     mockBridgeRef.current!.getSceneDigest()
@@ -131,6 +182,9 @@ export default function App() {
   const [deleteMacroTarget, setDeleteMacroTarget] = useState<DeckMacro | null>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [rollbackTarget, setRollbackTarget] = useState<SceneCheckpoint | null>(null);
+  const [pendingImportConfig, setPendingImportConfig] =
+    useState<ExportedDeckConfig | null>(null);
+  const [resetAllModalOpen, setResetAllModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
@@ -156,6 +210,23 @@ export default function App() {
     [dismissToast]
   );
 
+  const t = useCallback(
+    (key: TranslationKey, params?: Record<string, string | number>) =>
+      translate(locale, key, params),
+    [locale]
+  );
+
+  const handleLocaleChange = useCallback((nextLocale: Locale) => {
+    setLocale(nextLocale);
+    void storageRef.current?.saveLocale(nextLocale);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    mockBridgeRef.current?.setLocale(locale);
+    wsBridgeRef.current?.setLocale(locale);
+  }, [locale]);
+
   useEffect(() => {
     const timers = toastTimersRef.current;
     return () => {
@@ -173,6 +244,8 @@ export default function App() {
     (bridge: BridgeAdapter, persistHistory: boolean = false) => {
       setSceneDigest(bridge.getSceneDigest());
       setSceneSnapshot(bridge.getSceneSnapshot());
+      setWsState(bridge.getWsConnectionState());
+      setBridgeLastError(bridge.getLastError());
       const nextCheckpoints = bridge.getCheckpoints();
       const nextActiveCpId = bridge.getActiveCheckpointId();
       setCheckpoints(nextCheckpoints);
@@ -192,9 +265,11 @@ export default function App() {
     let cancelled = false;
     const storage = storageRef.current!;
     const mockBridge = mockBridgeRef.current!;
+    const wsBridge = wsBridgeRef.current!;
 
     async function hydrate() {
       const [
+        savedLocale,
         savedMode,
         savedSettings,
         savedEvents,
@@ -202,7 +277,9 @@ export default function App() {
         savedHistory,
         savedCustomMacros,
         savedMacroSavings,
+        savedBridgeSettings,
       ] = await Promise.all([
+        storage.getLocale(),
         storage.getUiMode(),
         storage.getSettings(),
         storage.getEvents(),
@@ -210,9 +287,19 @@ export default function App() {
         storage.getCheckpointHistory(),
         storage.getCustomMacros(),
         storage.getMacroSavings(),
+        storage.getBridgeSettings(),
       ]);
 
       if (cancelled) return;
+
+      const resolvedLocale: Locale = savedLocale ?? 'uk';
+      setLocale(resolvedLocale);
+      document.documentElement.lang = resolvedLocale;
+      mockBridge.setLocale(resolvedLocale);
+      wsBridge.setLocale(resolvedLocale);
+      if (!savedLocale) {
+        await storage.saveLocale(resolvedLocale);
+      }
 
       if (savedMode) {
         setWindowMode(savedMode);
@@ -224,11 +311,20 @@ export default function App() {
         await storage.saveContextScopeConfig(DEFAULT_CONTEXT_SCOPE_CONFIG);
       }
 
+      const resolvedBridgeSettings = savedBridgeSettings ?? DEFAULT_BRIDGE_SETTINGS;
+      setBridgeSettings(resolvedBridgeSettings);
+      mockBridge.applyBridgeSettings(resolvedBridgeSettings);
+      wsBridge.applyBridgeSettings(resolvedBridgeSettings);
+      if (!savedBridgeSettings) {
+        await storage.saveBridgeSettings(DEFAULT_BRIDGE_SETTINGS);
+      }
+
       if (savedHistory && savedHistory.checkpoints.length > 0) {
         mockBridge.hydrateCheckpoints(
           savedHistory.checkpoints,
           savedHistory.activeCheckpointId
         );
+        mockBridge.applyBridgeSettings(resolvedBridgeSettings);
       } else {
         await storage.saveCheckpointHistory({
           checkpoints: mockBridge.getCheckpoints(),
@@ -244,7 +340,7 @@ export default function App() {
         setEvents(savedEvents);
         setSelectedEventId(savedEvents[0]?.id ?? null);
       } else {
-        const seedEvents = createInitialSeedEvents();
+        const seedEvents = createInitialSeedEvents(resolvedLocale);
         setSettings(DEFAULT_SETTINGS);
         setEvents(seedEvents);
         setSelectedEventId(seedEvents[0]?.id ?? null);
@@ -277,10 +373,15 @@ export default function App() {
       syncSceneFromBridge(activeBridge, false);
     });
 
-    void activeBridge.connect().then(() => {
+    if (activeBridge.mode === 'mock') {
+      void activeBridge.connect().then(() => {
+        setBridgeStatus(activeBridge.getStatus());
+        syncSceneFromBridge(activeBridge, false);
+      });
+    } else {
       setBridgeStatus(activeBridge.getStatus());
       syncSceneFromBridge(activeBridge, false);
-    });
+    }
 
     return () => {
       unsubscribe();
@@ -294,6 +395,31 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const handleSaveBridgeSettings = useCallback(
+    (next: BridgeSettings, showToast: boolean = true) => {
+      setBridgeSettings(next);
+      void storageRef.current?.saveBridgeSettings(next);
+      mockBridgeRef.current?.applyBridgeSettings(next);
+      wsBridgeRef.current?.applyBridgeSettings(next);
+      updateSettings({ wsUrl: next.wsUrl });
+
+      if (activeBridge.mode === 'mock') {
+        syncSceneFromBridge(activeBridge, true);
+      } else {
+        syncSceneFromBridge(activeBridge, false);
+      }
+
+      if (showToast) {
+        pushToast(
+          t('toasts.bridgeSaved'),
+          'success',
+          t('toasts.bridgeSavedDesc', { url: next.wsUrl, timeout: next.timeoutMs })
+        );
+      }
+    },
+    [activeBridge, pushToast, syncSceneFromBridge, t, updateSettings]
+  );
 
   const handleContextScopeChange = useCallback((next: ContextScopeConfig) => {
     setContextScope(next);
@@ -318,48 +444,112 @@ export default function App() {
       const nextAlwaysOnTop = !prev.alwaysOnTop;
       const next = { ...prev, alwaysOnTop: nextAlwaysOnTop };
       void storageRef.current?.saveSettings(next);
-      pushToast(
-        nextAlwaysOnTop
-          ? 'Закріплено поверх усіх вікон'
-          : 'Режим «Поверх усіх вікон» вимкнено',
-        'info'
-      );
+      pushToast(nextAlwaysOnTop ? t('toasts.pinOn') : t('toasts.pinOff'), 'info');
       return next;
     });
-  }, [pushToast]);
+  }, [pushToast, t]);
 
   const handleBridgeModeChange = useCallback(
     (mode: BridgeMode) => {
       if (mode === settings.bridgeMode) return;
+      setLastPingMs(null);
       updateSettings({ bridgeMode: mode });
       if (mode === 'websocket') {
         pushToast(
-          'Режим WebSocket (ws://127.0.0.1:8765)',
-          'warning',
-          'Локальний сервер Blender MCP не виявлено у пісочниці. Перемкніться на «Mock Міст» для симуляції.'
+          t('toasts.wsSelected', { url: bridgeSettings.wsUrl }),
+          'info',
+          t('toasts.wsSelectedDesc')
         );
       } else {
+        void wsBridgeRef.current?.disconnect();
         pushToast(
-          'Активовано «Mock Міст»',
+          t('toasts.mockSelected'),
           'success',
-          'Локальна симуляція MCP готова до роботи.'
+          t('toasts.mockSelectedDesc')
         );
       }
     },
-    [settings.bridgeMode, updateSettings, pushToast]
+    [bridgeSettings.wsUrl, settings.bridgeMode, t, updateSettings, pushToast]
   );
+
+  const handleConnectWs = useCallback(
+    async (url: string) => {
+      if (isConnectingWs) return;
+      setIsConnectingWs(true);
+      const wsBridge = wsBridgeRef.current!;
+      try {
+        await wsBridge.connect(url);
+        setBridgeStatus(wsBridge.getStatus());
+        syncSceneFromBridge(wsBridge, false);
+        pushToast(t('toasts.wsConnected'), 'success', url);
+      } catch (error) {
+        setBridgeStatus(wsBridge.getStatus());
+        syncSceneFromBridge(wsBridge, false);
+        pushToast(
+          t('toasts.wsUnreachable'),
+          'warning',
+          error instanceof Error
+            ? error.message
+            : t('toasts.wsUnreachableFallback', { url })
+        );
+      } finally {
+        setIsConnectingWs(false);
+      }
+    },
+    [isConnectingWs, pushToast, syncSceneFromBridge, t]
+  );
+
+  const handleDisconnectWs = useCallback(async () => {
+    const wsBridge = wsBridgeRef.current!;
+    await wsBridge.disconnect();
+    setLastPingMs(null);
+    setBridgeStatus(wsBridge.getStatus());
+    syncSceneFromBridge(wsBridge, false);
+    pushToast(t('toasts.wsDisconnected'), 'info');
+  }, [pushToast, syncSceneFromBridge, t]);
+
+  const handlePing = useCallback(async () => {
+    if (isPinging) return;
+    setIsPinging(true);
+    try {
+      const rtt = await activeBridge.ping();
+      setLastPingMs(rtt);
+      pushToast(
+        t('toasts.pingOk', { ms: rtt }),
+        'success',
+        activeBridge.mode === 'mock'
+          ? t('toasts.pingMockDesc')
+          : bridgeSettings.wsUrl
+      );
+    } catch (error) {
+      setLastPingMs(null);
+      syncSceneFromBridge(activeBridge, false);
+      pushToast(
+        t('toasts.pingFail'),
+        'error',
+        error instanceof Error ? error.message : t('toasts.pingFailFallback')
+      );
+    } finally {
+      setIsPinging(false);
+    }
+  }, [
+    activeBridge,
+    bridgeSettings.wsUrl,
+    isPinging,
+    pushToast,
+    syncSceneFromBridge,
+    t,
+  ]);
 
   const handleToggleDryRun = useCallback(() => {
     const nextDryRun = !settings.dryRun;
     updateSettings({ dryRun: nextDryRun });
     pushToast(
-      nextDryRun ? 'Dry Run увімкнено' : 'Dry Run вимкнено',
+      nextDryRun ? t('toasts.dryRunOn') : t('toasts.dryRunOff'),
       nextDryRun ? 'warning' : 'info',
-      nextDryRun
-        ? 'Симульовані кроки позначатимуться як перевірка без змін сцени.'
-        : 'Наступні кроки оновлюватимуть стан мок-сцени.'
+      nextDryRun ? t('toasts.dryRunOnDesc') : t('toasts.dryRunOffDesc')
     );
-  }, [settings.dryRun, updateSettings, pushToast]);
+  }, [settings.dryRun, t, updateSettings, pushToast]);
 
   const appendEvent = useCallback(
     (event: BridgeEvent, persistHistory: boolean = false) => {
@@ -377,11 +567,106 @@ export default function App() {
       if (ok) {
         pushToast(title, 'success', description);
       } else {
-        pushToast('Не вдалося скопіювати у буфер обміну', 'error');
+        pushToast(t('toasts.copyFail'), 'error');
       }
     },
-    [pushToast]
+    [pushToast, t]
   );
+
+  const handleExportConfig = useCallback(() => {
+    const payload = buildExportedConfigPayload(
+      bridgeSettings,
+      contextScope,
+      customMacros
+    );
+    triggerConfigJsonDownload(payload);
+    pushToast(
+      t('toasts.configExported'),
+      'success',
+      t('toasts.configExportedDesc', { count: customMacros.length })
+    );
+  }, [bridgeSettings, contextScope, customMacros, pushToast, t]);
+
+  const handleConfirmImportConfig = useCallback(async () => {
+    if (!pendingImportConfig) return;
+    const imported = pendingImportConfig;
+    setPendingImportConfig(null);
+
+    const storage = storageRef.current!;
+    setBridgeSettings(imported.bridgeSettings);
+    setContextScope(imported.contextScope);
+    setCustomMacros(imported.customMacros);
+
+    mockBridgeRef.current?.applyBridgeSettings(imported.bridgeSettings);
+    wsBridgeRef.current?.applyBridgeSettings(imported.bridgeSettings);
+    updateSettings({ wsUrl: imported.bridgeSettings.wsUrl });
+
+    await Promise.all([
+      storage.saveBridgeSettings(imported.bridgeSettings),
+      storage.saveContextScopeConfig(imported.contextScope),
+      storage.saveCustomMacros(imported.customMacros),
+    ]);
+
+    syncSceneFromBridge(activeBridge, activeBridge.mode === 'mock');
+    pushToast(
+      t('toasts.configImported'),
+      'success',
+      t('toasts.configImportedDesc', { count: imported.customMacros.length })
+    );
+  }, [
+    activeBridge,
+    pendingImportConfig,
+    pushToast,
+    syncSceneFromBridge,
+    t,
+    updateSettings,
+  ]);
+
+  const handleConfirmResetAll = useCallback(async () => {
+    setResetAllModalOpen(false);
+    const storage = storageRef.current!;
+    const mockBridge = mockBridgeRef.current!;
+    const wsBridge = wsBridgeRef.current!;
+
+    await wsBridge.disconnect();
+    await storage.clearAllData();
+
+    mockBridge.resetToDefaults(locale);
+    wsBridge.applyBridgeSettings(DEFAULT_BRIDGE_SETTINGS);
+
+    const freshEvents = createInitialSeedEvents(locale);
+    const freshCheckpoints = mockBridge.getCheckpoints();
+    const freshActiveCpId = mockBridge.getActiveCheckpointId();
+
+    setWindowMode('deck');
+    setSettings(DEFAULT_SETTINGS);
+    setBridgeSettings(DEFAULT_BRIDGE_SETTINGS);
+    setContextScope(DEFAULT_CONTEXT_SCOPE_CONFIG);
+    setEvents(freshEvents);
+    setSelectedEventId(freshEvents[0]?.id ?? null);
+    setCustomMacros([]);
+    setMacroSavings(0);
+    setLastPingMs(null);
+    setFilter('all');
+
+    await Promise.all([
+      storage.saveLocale(locale),
+      storage.saveUiMode('deck'),
+      storage.saveSettings(DEFAULT_SETTINGS),
+      storage.saveBridgeSettings(DEFAULT_BRIDGE_SETTINGS),
+      storage.saveContextScopeConfig(DEFAULT_CONTEXT_SCOPE_CONFIG),
+      storage.saveEvents(freshEvents),
+      storage.saveCheckpointHistory({
+        checkpoints: freshCheckpoints,
+        activeCheckpointId: freshActiveCpId,
+      }),
+      storage.saveCustomMacros([]),
+      storage.saveMacroSavings(0),
+    ]);
+
+    syncSceneFromBridge(mockBridge, false);
+    pushToast(t('toasts.resetAll'), 'info', t('toasts.resetAllDesc'));
+  }, [locale, pushToast, syncSceneFromBridge, t]);
 
   const handleSimulateOk = useCallback(async () => {
     if (activeExecution) return;
@@ -389,18 +674,18 @@ export default function App() {
       const event = await activeBridge.simulateStepOk(settings.dryRun);
       appendEvent(event, !settings.dryRun);
       pushToast(
-        settings.dryRun ? 'Dry Run завершено (OK)' : 'Крок bl_kit виконано',
+        settings.dryRun ? t('toasts.stepDryOk') : t('toasts.stepOk'),
         'success',
-        `${event.durationMs} мс · +${event.tokensDelta} tok`
+        `${event.durationMs} ${t('common.ms')} · +${event.tokensDelta} ${t('common.tok')}`
       );
     } catch (error) {
       pushToast(
-        'Міст недоступний',
+        t('toasts.bridgeUnavailable'),
         'error',
-        error instanceof Error ? error.message : 'Не вдалося виконати крок.'
+        error instanceof Error ? error.message : t('toasts.stepFailFallback')
       );
     }
-  }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun]);
+  }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun, t]);
 
   const handleSimulateError = useCallback(async () => {
     if (activeExecution) return;
@@ -408,18 +693,18 @@ export default function App() {
       const event = await activeBridge.simulateStepError(settings.dryRun);
       appendEvent(event, false);
       pushToast(
-        'Зафіксовано помилку Blender API',
+        t('toasts.apiErrorTitle'),
         'error',
-        event.errorSummary ?? 'Перевірте трейсбек в інспекторі.'
+        event.errorSummary ?? t('toasts.apiErrorFallback')
       );
     } catch (error) {
       pushToast(
-        'Міст недоступний',
+        t('toasts.bridgeUnavailable'),
         'error',
-        error instanceof Error ? error.message : 'Не вдалося симулювати помилку.'
+        error instanceof Error ? error.message : t('toasts.simErrorFailFallback')
       );
     }
-  }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun]);
+  }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun, t]);
 
   const handleRunMacro = useCallback(
     async (macro: DeckMacro) => {
@@ -437,24 +722,24 @@ export default function App() {
         }
         pushToast(
           settings.dryRun
-            ? `Dry Run: ${macro.name}`
-            : `Макрос виконано: ${macro.name}`,
+            ? t('toasts.macroDryRun', { name: macro.name })
+            : t('toasts.macroRun', { name: macro.name }),
           settings.dryRun ? 'warning' : 'success',
           settings.dryRun
-            ? '0 tok · перевірка без змін сцени'
-            : `0 tok витрачено · зекономлено ~${macro.estimatedSavedTokens} tok`
+            ? t('toasts.macroDryDesc')
+            : t('toasts.macroRunDesc', { tokens: macro.estimatedSavedTokens })
         );
       } catch (error) {
         pushToast(
-          'Не вдалося запустити макрос',
+          t('toasts.macroFail'),
           'error',
-          error instanceof Error ? error.message : 'Міст відключено.'
+          error instanceof Error ? error.message : t('toasts.bridgeDisconnected')
         );
       } finally {
         setRunningMacroId(null);
       }
     },
-    [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun]
+    [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun, t]
   );
 
   const handleSaveMacro = useCallback(
@@ -493,12 +778,12 @@ export default function App() {
       setMacroEditorOpen(false);
       setEditingMacro(null);
       pushToast(
-        payload.id ? 'Макрос оновлено' : 'Створено власний макрос',
+        payload.id ? t('toasts.macroUpdated') : t('toasts.macroCreated'),
         'success',
         payload.name
       );
     },
-    [pushToast]
+    [pushToast, t]
   );
 
   const handleDuplicateMacro = useCallback(
@@ -506,7 +791,7 @@ export default function App() {
       const cloned: DeckMacro = {
         ...macro,
         id: `macro_custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: `${macro.name} (копія)`,
+        name: `${macro.name} ${t('toasts.macroCopySuffix')}`,
         isBuiltIn: false,
       };
       setCustomMacros((prev) => {
@@ -515,12 +800,12 @@ export default function App() {
         return next;
       });
       pushToast(
-        'Макрос продубльовано у власні',
+        t('toasts.macroDuplicated'),
         'info',
-        'Тепер його можна редагувати або видаляти.'
+        t('toasts.macroDuplicatedDesc')
       );
     },
-    [pushToast]
+    [pushToast, t]
   );
 
   const handleConfirmDeleteMacro = useCallback(() => {
@@ -532,8 +817,8 @@ export default function App() {
       void storageRef.current?.saveCustomMacros(next);
       return next;
     });
-    pushToast('Власний макрос видалено', 'info', removed.name);
-  }, [deleteMacroTarget, pushToast]);
+    pushToast(t('toasts.macroDeleted'), 'info', removed.name);
+  }, [deleteMacroTarget, pushToast, t]);
 
   const handleUndo = useCallback(async () => {
     if (activeExecution) return;
@@ -541,22 +826,21 @@ export default function App() {
       const event = await activeBridge.triggerUndo(settings.dryRun);
       appendEvent(event, !settings.dryRun);
       pushToast(
-        settings.dryRun ? 'Dry Run: перевірка AI Undo' : 'AI Undo виконано',
+        settings.dryRun ? t('toasts.undoDry') : t('toasts.undoOk'),
         settings.dryRun ? 'warning' : 'success',
         event.summary
       );
     } catch (error) {
+      const isStart = error instanceof HistoryStartError;
       const message =
-        error instanceof Error ? error.message : 'Міст відключено.';
+        error instanceof Error ? error.message : t('toasts.bridgeDisconnected');
       pushToast(
-        message.includes('найперша ревізія')
-          ? 'Досягнуто початку історії'
-          : 'Не вдалося виконати AI Undo',
-        message.includes('найперша ревізія') ? 'info' : 'error',
+        isStart ? t('toasts.undoStartReached') : t('toasts.undoFail'),
+        isStart ? 'info' : 'error',
         message
       );
     }
-  }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun]);
+  }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun, t]);
 
   const handleCreateManualCheckpoint = useCallback(
     async (title: string) => {
@@ -565,19 +849,19 @@ export default function App() {
         const checkpoint = await activeBridge.createManualCheckpoint(title);
         syncSceneFromBridge(activeBridge, true);
         pushToast(
-          `Створено чекпойнт #${checkpoint.revision}`,
+          t('toasts.cpCreated', { rev: checkpoint.revision }),
           'success',
-          `${checkpoint.title} · ${checkpoint.objectsSnapshot.length} обʼєкт.`
+          `${checkpoint.title} · ${checkpoint.objectsSnapshot.length} ${t('common.objectsShort')}`
         );
       } catch (error) {
         pushToast(
-          'Не вдалося створити чекпойнт',
+          t('toasts.cpFailed'),
           'error',
-          error instanceof Error ? error.message : 'Міст відключено.'
+          error instanceof Error ? error.message : t('toasts.bridgeDisconnected')
         );
       }
     },
-    [activeBridge, activeExecution, pushToast, syncSceneFromBridge]
+    [activeBridge, activeExecution, pushToast, syncSceneFromBridge, t]
   );
 
   const handleConfirmRollback = useCallback(async () => {
@@ -592,16 +876,16 @@ export default function App() {
       appendEvent(event, !settings.dryRun);
       pushToast(
         settings.dryRun
-          ? `Dry Run: перевірено відкат до #${target.revision}`
-          : `Сцену відкочено до ревізії #${target.revision}`,
+          ? t('toasts.rollbackDry', { rev: target.revision })
+          : t('toasts.rollbackOk', { rev: target.revision }),
         settings.dryRun ? 'warning' : 'success',
-        `${target.title} · ${target.objectsSnapshot.length} обʼєкт.`
+        `${target.title} · ${target.objectsSnapshot.length} ${t('common.objectsShort')}`
       );
     } catch (error) {
       pushToast(
-        'Не вдалося виконати відкат',
+        t('toasts.rollbackFail'),
         'error',
-        error instanceof Error ? error.message : 'Помилка відкату ревізії.'
+        error instanceof Error ? error.message : t('toasts.rollbackFail')
       );
     }
   }, [
@@ -611,6 +895,7 @@ export default function App() {
     pushToast,
     rollbackTarget,
     settings.dryRun,
+    t,
   ]);
 
   const handleCapturePreview = useCallback(async () => {
@@ -620,15 +905,15 @@ export default function App() {
       appendEvent(event, false);
       updateSettings({ previewExpanded: true });
       pushToast(
-        '2×2 Превʼю захоплено',
+        t('toasts.previewCaptured'),
         'success',
-        `${event.durationMs} мс · 4 ракурси готові`
+        t('toasts.previewCapturedDesc', { ms: event.durationMs })
       );
     } catch (error) {
       pushToast(
-        'Не вдалося захопити 2×2 превʼю',
+        t('toasts.previewFailed'),
         'error',
-        error instanceof Error ? error.message : 'Міст відключено.'
+        error instanceof Error ? error.message : t('toasts.bridgeDisconnected')
       );
     }
   }, [
@@ -637,6 +922,7 @@ export default function App() {
     appendEvent,
     pushToast,
     settings.dryRun,
+    t,
     updateSettings,
   ]);
 
@@ -644,11 +930,14 @@ export default function App() {
     syncSceneFromBridge(activeBridge, false);
     const snap = activeBridge.getSceneSnapshot();
     pushToast(
-      'Сцену синхронізовано',
+      t('toasts.sceneSynced'),
       'info',
-      `${snap.objects.length} обʼєктів · ревізія #${snap.revision}`
+      t('toasts.sceneSyncedDesc', {
+        count: snap.objects.length,
+        rev: snap.revision,
+      })
     );
-  }, [activeBridge, pushToast, syncSceneFromBridge]);
+  }, [activeBridge, pushToast, syncSceneFromBridge, t]);
 
   const handleToggleViewportSelection = useCallback(
     (objectId: string) => {
@@ -677,17 +966,15 @@ export default function App() {
           updateSettings({ activeDigestTokens: tokenStats.digestTokens });
         }
         pushToast(
-          settings.dryRun
-            ? 'Dry Run: Scope перевірено'
-            : 'Scope передано у Міст',
+          settings.dryRun ? t('toasts.scopeDry') : t('toasts.scopeSent'),
           settings.dryRun ? 'warning' : 'success',
-          `~${tokenStats.digestTokens} tok (економія −${tokenStats.savingsPercent}%)`
+          `~${tokenStats.digestTokens} ${t('common.tok')} · ${t('context.savingsPrefix', { percent: tokenStats.savingsPercent })}`
         );
       } catch (error) {
         pushToast(
-          'Не вдалося передати Scope',
+          t('toasts.scopeFailed'),
           'error',
-          error instanceof Error ? error.message : 'Міст відключено.'
+          error instanceof Error ? error.message : t('toasts.bridgeDisconnected')
         );
       }
     },
@@ -697,6 +984,7 @@ export default function App() {
       appendEvent,
       pushToast,
       settings.dryRun,
+      t,
       updateSettings,
     ]
   );
@@ -706,35 +994,35 @@ export default function App() {
     setEvents([]);
     setSelectedEventId(null);
     await storageRef.current?.clearEvents();
-    pushToast('Журнал потоку очищено', 'info');
-  }, [pushToast]);
+    pushToast(t('toasts.logsCleared'), 'info');
+  }, [pushToast, t]);
 
   const handleCopyErrorForAi = useCallback(
     (event: BridgeEvent) => {
       const payload = [
-        `[Blender AI Deck · Контекст помилки]`,
-        `Інструмент: ${event.tool}${event.dryRun ? ' (Dry Run)' : ''}`,
-        `Версія Blender: ${sceneDigest.blenderVersion}`,
-        `Опис: ${event.errorSummary ?? event.summary}`,
-        ``,
-        `Код:`,
+        t('aiError.header'),
+        `${t('aiError.toolLabel')} ${event.tool}${event.dryRun ? ` (${t('common.dryRun')})` : ''}`,
+        `${t('aiError.blenderVersionLabel')} ${sceneDigest.blenderVersion}`,
+        `${t('aiError.summaryLabel')} ${event.errorSummary ?? event.summary}`,
+        '',
+        t('aiError.codeLabel'),
         '```python',
         event.code,
         '```',
-        ``,
-        `Трейсбек:`,
+        '',
+        t('aiError.tracebackLabel'),
         '```text',
-        event.traceback ?? 'Трейсбек відсутній',
+        event.traceback ?? t('aiError.noTraceback'),
         '```',
       ].join('\n');
 
       void handleCopyWithToast(
         payload,
-        'Помилку скопійовано для AI',
-        'Компактний контекст і трейсбек готові до вставки у чат LLM.'
+        t('toasts.errorCopied'),
+        t('toasts.errorCopiedDesc')
       );
     },
-    [handleCopyWithToast, sceneDigest.blenderVersion]
+    [handleCopyWithToast, sceneDigest.blenderVersion, t]
   );
 
   // Global keyboard shortcuts strictly via physical e.code (works on UA and EN layouts)
@@ -769,8 +1057,19 @@ export default function App() {
   }, [handleUndo, togglePin, toggleWindowMode]);
 
   const allMacros = useMemo(
-    () => [...customMacros, ...BUILT_IN_MACROS],
-    [customMacros]
+    () => [
+      ...customMacros,
+      ...BUILT_IN_MACROS.map((macro) => {
+        const keys = BUILT_IN_MACRO_KEYS[macro.id];
+        if (!keys) return macro;
+        return {
+          ...macro,
+          name: t(keys.name),
+          description: t(keys.description),
+        };
+      }),
+    ],
+    [customMacros, t]
   );
 
   const computedDefaultDigestTokens = useMemo(() => {
@@ -795,208 +1094,282 @@ export default function App() {
   const isBusy = activeExecution !== null;
 
   return (
-    <div
-      className="min-h-screen w-full bg-[#0B0D11] text-[#E6EAF2] flex flex-col items-center justify-center p-4 sm:p-6"
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.08) 1px, transparent 0)',
-        backgroundSize: '24px 24px',
-      }}
-    >
-      <main className="w-full flex flex-col items-center justify-center">
-        {windowMode === 'hud' ? (
-          <CompactHud
-            status={bridgeStatus}
-            activeExecution={activeExecution}
-            lastEvent={events[0] ?? null}
-            totalTokens={hudTokens}
-            alwaysOnTop={settings.alwaysOnTop}
-            dryRun={settings.dryRun}
-            isBusy={isBusy}
-            onUndo={() => void handleUndo()}
-            onCapturePreview={() => void handleCapturePreview()}
-            onTogglePin={togglePin}
-            onExpand={() => setAndPersistWindowMode('deck')}
-          />
-        ) : (
-          <section
-            aria-label="Розгорнута панель Blender AI Deck"
-            className="w-full max-w-[840px] h-[620px] max-h-[calc(100vh-4.5rem)] rounded-xl bg-[#13161D] border border-[#262C3A] shadow-[0_24px_64px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden"
-          >
-            <DeckHeader
-              bridgeMode={settings.bridgeMode}
-              dryRun={settings.dryRun}
-              alwaysOnTop={settings.alwaysOnTop}
-              activeTab={settings.activeTab}
-              onBridgeModeChange={handleBridgeModeChange}
-              onToggleDryRun={handleToggleDryRun}
-              onTogglePin={togglePin}
-              onCollapseToHud={() => setAndPersistWindowMode('hud')}
-              onTabChange={(tab: DeckTab) => updateSettings({ activeTab: tab })}
-            />
-
-            {settings.activeTab === 'feed' ? (
-              <LiveFeedView
-                events={events}
-                selectedEventId={selectedEventId}
-                filter={filter}
-                activeExecution={activeExecution}
-                dryRun={settings.dryRun}
-                sceneDigest={sceneDigest}
-                currentSceneObjects={sceneSnapshot.objects}
-                previewExpanded={settings.previewExpanded}
-                onSelectEvent={setSelectedEventId}
-                onFilterChange={setFilter}
-                onSimulateOk={() => void handleSimulateOk()}
-                onSimulateError={() => void handleSimulateError()}
-                onRequestClearLogs={() => setClearModalOpen(true)}
-                onCapturePreview={() => void handleCapturePreview()}
-                onTogglePreviewExpanded={() =>
-                  updateSettings({ previewExpanded: !settings.previewExpanded })
-                }
-                onCopyCode={(evt) =>
-                  void handleCopyWithToast(
-                    evt.code,
-                    'Python-код скопійовано',
-                    `${evt.tool} · ${evt.timestamp}`
-                  )
-                }
-                onCopyErrorForAi={handleCopyErrorForAi}
-              />
-            ) : settings.activeTab === 'context' ? (
-              <ContextView
-                snapshot={sceneSnapshot}
-                config={contextScope}
-                dryRun={settings.dryRun}
-                isBusy={isBusy}
-                onChangeConfig={handleContextScopeChange}
-                onRefreshScene={handleRefreshScene}
-                onToggleViewportSelection={handleToggleViewportSelection}
-                onCopyDigest={(text) =>
-                  void handleCopyWithToast(
-                    text,
-                    'Scene Digest скопійовано',
-                    'Компактний контекст сцени готовий до вставки у промпт LLM.'
-                  )
-                }
-                onApplyScope={(cfg, digest, stats) =>
-                  void handleApplyContextScope(cfg, digest, stats)
-                }
-              />
-            ) : settings.activeTab === 'history' ? (
-              <HistoryView
-                checkpoints={checkpoints}
-                activeCheckpointId={activeCheckpointId}
-                dryRun={settings.dryRun}
-                isBusy={isBusy}
-                onCreateManualCheckpoint={(title) =>
-                  void handleCreateManualCheckpoint(title)
-                }
-                onRequestRollback={(cp) => setRollbackTarget(cp)}
-              />
-            ) : settings.activeTab === 'macros' ? (
-              <MacrosView
-                macros={allMacros}
-                totalSavedTokens={macroSavings}
-                runningMacroId={runningMacroId}
-                dryRun={settings.dryRun}
-                isBusy={isBusy}
-                onRunMacro={(macro) => void handleRunMacro(macro)}
-                onOpenNewMacro={() => {
-                  setEditingMacro(null);
-                  setMacroEditorOpen(true);
-                }}
-                onEditMacro={(macro) => {
-                  setEditingMacro(macro);
-                  setMacroEditorOpen(true);
-                }}
-                onDuplicateMacro={handleDuplicateMacro}
-                onRequestDeleteMacro={(macro) => setDeleteMacroTarget(macro)}
-                onCopyText={(text, title, desc) =>
-                  void handleCopyWithToast(text, title, desc)
-                }
-              />
-            ) : (
-              <PlaceholderView tab={settings.activeTab} />
-            )}
-          </section>
-        )}
-
-        <div
-          aria-label="Гарячі клавіші"
-          className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#6E788C]"
-        >
-          <span>
-            <kbd className="font-mono text-[#9EA8BC]">Alt+H</kbd> HUD / Панель
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <kbd className="font-mono text-[#9EA8BC]">Alt+P</kbd> Поверх вікон
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <kbd className="font-mono text-[#9EA8BC]">Alt+Z</kbd> AI Undo
-          </span>
-        </div>
-      </main>
-
-      <ConfirmModal
-        isOpen={clearModalOpen}
-        title="Очистити журнал потоку?"
-        description="Усі збережені події MCP-потоку та трейсбеки буде видалено з локального сховища IndexedDB. Цю дію не можна скасувати."
-        confirmLabel="Очистити лог"
-        onConfirm={() => void handleConfirmClearLogs()}
-        onCancel={() => setClearModalOpen(false)}
-      />
-
-      <ConfirmModal
-        isOpen={rollbackTarget !== null}
-        title={
-          rollbackTarget
-            ? `Відкотити сцену до ревізії #${rollbackTarget.revision}?`
-            : ''
-        }
-        description={
-          rollbackTarget
-            ? settings.dryRun
-              ? `Увімкнено Dry Run: буде перевірено план відкату до «${rollbackTarget.title}» (${rollbackTarget.objectsSnapshot.length} обʼєкт.) без змін поточної сцени.`
-              : `Поточна сцена буде відновлена до знімка «${rollbackTarget.title}» (${rollbackTarget.objectsSnapshot.length} обʼєкт.). Усі вкладки («Контекст», «Потік», HUD) синхронізуються автоматично.`
-            : ''
-        }
-        confirmLabel={
-          rollbackTarget
-            ? `Відкотити до #${rollbackTarget.revision}`
-            : 'Відкотити'
-        }
-        danger={false}
-        onConfirm={() => void handleConfirmRollback()}
-        onCancel={() => setRollbackTarget(null)}
-      />
-
-      <ConfirmModal
-        isOpen={deleteMacroTarget !== null}
-        title="Видалити власний макрос?"
-        description={
-          deleteMacroTarget
-            ? `Макрос «${deleteMacroTarget.name}» буде остаточно видалено з локального сховища IndexedDB.`
-            : ''
-        }
-        confirmLabel="Видалити"
-        onConfirm={handleConfirmDeleteMacro}
-        onCancel={() => setDeleteMacroTarget(null)}
-      />
-
-      <MacroEditorModal
-        isOpen={macroEditorOpen}
-        initialMacro={editingMacro}
-        onSave={handleSaveMacro}
-        onCancel={() => {
-          setMacroEditorOpen(false);
-          setEditingMacro(null);
+    <I18nProvider locale={locale} onChangeLocale={handleLocaleChange}>
+      <div
+        className="min-h-screen w-full bg-[#0B0D11] text-[#E6EAF2] flex flex-col items-center justify-center p-4 sm:p-6"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.08) 1px, transparent 0)',
+          backgroundSize: '24px 24px',
         }}
-      />
+      >
+        <main className="w-full flex flex-col items-center justify-center">
+          {windowMode === 'hud' ? (
+            <CompactHud
+              status={bridgeStatus}
+              activeExecution={activeExecution}
+              lastEvent={events[0] ?? null}
+              totalTokens={hudTokens}
+              alwaysOnTop={settings.alwaysOnTop}
+              dryRun={settings.dryRun}
+              isBusy={isBusy}
+              onUndo={() => void handleUndo()}
+              onCapturePreview={() => void handleCapturePreview()}
+              onTogglePin={togglePin}
+              onExpand={() => setAndPersistWindowMode('deck')}
+            />
+          ) : (
+            <section
+              aria-label={t('header.deckAriaLabel')}
+              className="w-full max-w-[840px] h-[620px] max-h-[calc(100vh-4.5rem)] rounded-xl bg-[#13161D] border border-[#262C3A] shadow-[0_24px_64px_rgba(0,0,0,0.72)] flex flex-col overflow-hidden"
+            >
+              <DeckHeader
+                bridgeMode={settings.bridgeMode}
+                dryRun={settings.dryRun}
+                alwaysOnTop={settings.alwaysOnTop}
+                activeTab={settings.activeTab}
+                onBridgeModeChange={handleBridgeModeChange}
+                onToggleDryRun={handleToggleDryRun}
+                onTogglePin={togglePin}
+                onCollapseToHud={() => setAndPersistWindowMode('hud')}
+                onTabChange={(tab: DeckTab) => updateSettings({ activeTab: tab })}
+              />
 
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-    </div>
+              {settings.activeTab === 'feed' ? (
+                <LiveFeedView
+                  events={events}
+                  selectedEventId={selectedEventId}
+                  filter={filter}
+                  activeExecution={activeExecution}
+                  dryRun={settings.dryRun}
+                  sceneDigest={sceneDigest}
+                  currentSceneObjects={sceneSnapshot.objects}
+                  previewExpanded={settings.previewExpanded}
+                  onSelectEvent={setSelectedEventId}
+                  onFilterChange={setFilter}
+                  onSimulateOk={() => void handleSimulateOk()}
+                  onSimulateError={() => void handleSimulateError()}
+                  onRequestClearLogs={() => setClearModalOpen(true)}
+                  onCapturePreview={() => void handleCapturePreview()}
+                  onTogglePreviewExpanded={() =>
+                    updateSettings({ previewExpanded: !settings.previewExpanded })
+                  }
+                  onCopyCode={(evt) =>
+                    void handleCopyWithToast(
+                      evt.code,
+                      t('toasts.codeCopied'),
+                      `${evt.tool} · ${evt.timestamp}`
+                    )
+                  }
+                  onCopyErrorForAi={handleCopyErrorForAi}
+                />
+              ) : settings.activeTab === 'context' ? (
+                <ContextView
+                  snapshot={sceneSnapshot}
+                  config={contextScope}
+                  dryRun={settings.dryRun}
+                  isBusy={isBusy}
+                  onChangeConfig={handleContextScopeChange}
+                  onRefreshScene={handleRefreshScene}
+                  onToggleViewportSelection={handleToggleViewportSelection}
+                  onCopyDigest={(text) =>
+                    void handleCopyWithToast(
+                      text,
+                      t('toasts.digestCopied'),
+                      t('toasts.digestCopiedDesc')
+                    )
+                  }
+                  onApplyScope={(cfg, digest, stats) =>
+                    void handleApplyContextScope(cfg, digest, stats)
+                  }
+                />
+              ) : settings.activeTab === 'history' ? (
+                <HistoryView
+                  checkpoints={checkpoints}
+                  activeCheckpointId={activeCheckpointId}
+                  dryRun={settings.dryRun}
+                  isBusy={isBusy}
+                  onCreateManualCheckpoint={(title) =>
+                    void handleCreateManualCheckpoint(title)
+                  }
+                  onRequestRollback={(cp) => setRollbackTarget(cp)}
+                />
+              ) : settings.activeTab === 'macros' ? (
+                <MacrosView
+                  macros={allMacros}
+                  totalSavedTokens={macroSavings}
+                  runningMacroId={runningMacroId}
+                  dryRun={settings.dryRun}
+                  isBusy={isBusy}
+                  onRunMacro={(macro) => void handleRunMacro(macro)}
+                  onOpenNewMacro={() => {
+                    setEditingMacro(null);
+                    setMacroEditorOpen(true);
+                  }}
+                  onEditMacro={(macro) => {
+                    setEditingMacro(macro);
+                    setMacroEditorOpen(true);
+                  }}
+                  onDuplicateMacro={handleDuplicateMacro}
+                  onRequestDeleteMacro={(macro) => setDeleteMacroTarget(macro)}
+                  onCopyText={(text, title, desc) =>
+                    void handleCopyWithToast(text, title, desc)
+                  }
+                />
+              ) : settings.activeTab === 'analytics' ? (
+                <TokenAnalyticsView
+                  events={events}
+                  macroSavings={macroSavings}
+                  dryRun={settings.dryRun}
+                />
+              ) : (
+                <BridgeView
+                  bridgeMode={settings.bridgeMode}
+                  wsState={wsState}
+                  lastError={bridgeLastError}
+                  lastPingMs={lastPingMs}
+                  isPinging={isPinging}
+                  isConnecting={isConnectingWs}
+                  bridgeSettings={bridgeSettings}
+                  checkpoints={checkpoints}
+                  customMacroCount={customMacros.length}
+                  dryRun={settings.dryRun}
+                  onBridgeModeChange={handleBridgeModeChange}
+                  onConnectWs={(url) => void handleConnectWs(url)}
+                  onDisconnectWs={() => void handleDisconnectWs()}
+                  onPing={() => void handlePing()}
+                  onSaveBridgeSettings={handleSaveBridgeSettings}
+                  onExportConfig={handleExportConfig}
+                  onRequestImportConfig={(cfg) => setPendingImportConfig(cfg)}
+                  onImportError={(msg) =>
+                    pushToast(t('toasts.importError'), 'error', msg)
+                  }
+                  onRequestResetAll={() => setResetAllModalOpen(true)}
+                  onCopyProtocol={(text) =>
+                    void handleCopyWithToast(
+                      text,
+                      t('toasts.protocolCopied'),
+                      t('toasts.protocolCopiedDesc')
+                    )
+                  }
+                />
+              )}
+            </section>
+          )}
+
+          <div
+            aria-label={t('shortcuts.ariaLabel')}
+            className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#6E788C]"
+          >
+            <span>
+              <kbd className="font-mono text-[#9EA8BC]">Alt+H</kbd>{' '}
+              {t('shortcuts.hudPanel')}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <kbd className="font-mono text-[#9EA8BC]">Alt+P</kbd>{' '}
+              {t('shortcuts.alwaysOnTop')}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <kbd className="font-mono text-[#9EA8BC]">Alt+Z</kbd>{' '}
+              {t('shortcuts.aiUndo')}
+            </span>
+          </div>
+        </main>
+
+        <ConfirmModal
+          isOpen={clearModalOpen}
+          title={t('modals.clearTitle')}
+          description={t('modals.clearDesc')}
+          confirmLabel={t('modals.clearConfirm')}
+          onConfirm={() => void handleConfirmClearLogs()}
+          onCancel={() => setClearModalOpen(false)}
+        />
+
+        <ConfirmModal
+          isOpen={rollbackTarget !== null}
+          title={
+            rollbackTarget
+              ? t('modals.rollbackTitle', { rev: rollbackTarget.revision })
+              : ''
+          }
+          description={
+            rollbackTarget
+              ? settings.dryRun
+                ? t('modals.rollbackDryDesc', {
+                    title: rollbackTarget.title,
+                    count: rollbackTarget.objectsSnapshot.length,
+                  })
+                : t('modals.rollbackLiveDesc', {
+                    title: rollbackTarget.title,
+                    count: rollbackTarget.objectsSnapshot.length,
+                  })
+              : ''
+          }
+          confirmLabel={
+            rollbackTarget
+              ? t('modals.rollbackConfirm', { rev: rollbackTarget.revision })
+              : t('modals.rollbackConfirmFallback')
+          }
+          danger={false}
+          onConfirm={() => void handleConfirmRollback()}
+          onCancel={() => setRollbackTarget(null)}
+        />
+
+        <ConfirmModal
+          isOpen={deleteMacroTarget !== null}
+          title={t('modals.deleteMacroTitle')}
+          description={
+            deleteMacroTarget
+              ? t('modals.deleteMacroDesc', { name: deleteMacroTarget.name })
+              : ''
+          }
+          confirmLabel={t('modals.deleteMacroConfirm')}
+          onConfirm={handleConfirmDeleteMacro}
+          onCancel={() => setDeleteMacroTarget(null)}
+        />
+
+        <ConfirmModal
+          isOpen={pendingImportConfig !== null}
+          title={t('modals.importTitle')}
+          description={
+            pendingImportConfig
+              ? t('modals.importDesc', {
+                  url: pendingImportConfig.bridgeSettings.wsUrl,
+                  max: pendingImportConfig.bridgeSettings.maxAutoCheckpoints,
+                  count: pendingImportConfig.customMacros.length,
+                })
+              : ''
+          }
+          confirmLabel={t('modals.importConfirm')}
+          danger={false}
+          onConfirm={() => void handleConfirmImportConfig()}
+          onCancel={() => setPendingImportConfig(null)}
+        />
+
+        <ConfirmModal
+          isOpen={resetAllModalOpen}
+          title={t('modals.resetAllTitle')}
+          description={t('modals.resetAllDesc')}
+          confirmLabel={t('modals.resetAllConfirm')}
+          danger
+          onConfirm={() => void handleConfirmResetAll()}
+          onCancel={() => setResetAllModalOpen(false)}
+        />
+
+        <MacroEditorModal
+          isOpen={macroEditorOpen}
+          initialMacro={editingMacro}
+          onSave={handleSaveMacro}
+          onCancel={() => {
+            setMacroEditorOpen(false);
+            setEditingMacro(null);
+          }}
+        />
+
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    </I18nProvider>
   );
 }

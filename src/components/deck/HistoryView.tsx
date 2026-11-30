@@ -6,6 +6,8 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
+import type { TranslationKey } from '../../i18n/types';
 import type { CheckpointSource, SceneCheckpoint } from '../../types';
 import { computeSceneObjectDiff } from '../../utils/sceneDiff';
 import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
@@ -25,11 +27,11 @@ type CompareLayoutMode = 'slider' | 'side_by_side';
 
 const SOURCE_META: Record<
   CheckpointSource,
-  { label: string; textClass: string }
+  { labelKey: TranslationKey; textClass: string }
 > = {
-  auto: { label: 'Авто', textClass: 'text-[#7DD3FC]' },
-  manual: { label: 'Ручний', textClass: 'text-[#F59E0B]' },
-  rollback: { label: 'Відкат', textClass: 'text-[#C4B5FD]' },
+  auto: { labelKey: 'history.sourceAuto', textClass: 'text-[#7DD3FC]' },
+  manual: { labelKey: 'history.sourceManual', textClass: 'text-[#F59E0B]' },
+  rollback: { labelKey: 'history.sourceRollback', textClass: 'text-[#C4B5FD]' },
 };
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
@@ -40,6 +42,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onCreateManualCheckpoint,
   onRequestRollback,
 }) => {
+  const { t } = useI18n();
   // Reverse-chronological order (newest revision at top)
   const orderedDesc = useMemo(
     () => [...checkpoints].sort((a, b) => b.revision - a.revision),
@@ -162,9 +165,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       orderedDesc.map((cp) => ({
         value: cp.id,
         label: `#${cp.revision} · ${cp.title}`,
-        description: `${cp.timestamp} · ${cp.objectsSnapshot.length} обʼєкт.`,
+        description: `${cp.timestamp} · ${cp.objectsSnapshot.length} ${t('common.objectsShort')}`,
       })),
-    [orderedDesc]
+    [orderedDesc, t]
   );
 
   const handleSubmitManualCheckpoint = (event: React.FormEvent) => {
@@ -203,7 +206,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {/* Active revision status */}
         <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[#CBD3E1] whitespace-nowrap">
           <span className="font-sans text-[11px] text-[#7E899E]">
-            Активна ревізія:
+            {t('history.activeRevision')}
           </span>
           <span className="font-semibold text-[#F5792A]">
             #{activeCheckpoint?.revision ?? 0}
@@ -212,7 +215,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             •
           </span>
           <span className="text-[#9EA8BC]">
-            {activeCheckpoint?.objectsSnapshot.length ?? 0} обʼєкт.
+            {activeCheckpoint?.objectsSnapshot.length ?? 0} {t('common.objectsShort')}
           </span>
         </div>
 
@@ -225,8 +228,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             type="text"
             value={manualTitle}
             onChange={(event) => setManualTitle(event.target.value)}
-            placeholder="Назва чекпойнта..."
-            aria-label="Назва ручного чекпойнта"
+            placeholder={t('history.titlePlaceholder')}
+            aria-label={t('history.titleAria')}
             maxLength={60}
             className="h-7 w-full sm:w-[175px] px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs text-[#E6EAF2] placeholder:text-[#6E788C] focus:outline-none focus:border-[#F5792A]/70 transition-colors"
           />
@@ -236,14 +239,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#E6EAF2] hover:bg-[#222938] hover:border-[#F5792A]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45"
           >
             <Plus className="w-3.5 h-3.5 text-[#F5792A]" />
-            <span>Чекпойнт</span>
+            <span>{t('history.addCheckpoint')}</span>
           </button>
         </form>
 
         {/* View mode segmented toggle */}
         <div
           role="group"
-          aria-label="Режим перегляду історії"
+          aria-label={t('history.modeAria')}
           className="inline-flex items-center p-0.5 rounded-md bg-[#161A23] border border-[#262C3A] shrink-0"
         >
           <button
@@ -256,7 +259,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 : 'text-[#8C96AA] hover:text-[#E6EAF2]'
             }`}
           >
-            Огляд кроку
+            {t('history.modeInspect')}
           </button>
           <button
             type="button"
@@ -264,8 +267,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             disabled={!canCompare}
             title={
               canCompare
-                ? 'Порівняти два чекпойнти До / Після'
-                : 'Потрібно щонайменше 2 чекпойнти для порівняння'
+                ? t('history.modeCompareTitle')
+                : t('history.modeCompareDisabled')
             }
             onClick={() => setViewMode('compare')}
             className={`h-6 px-2.5 rounded text-xs font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -274,7 +277,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 : 'text-[#8C96AA] hover:text-[#E6EAF2]'
             }`}
           >
-            До / Після
+            {t('history.modeCompare')}
           </button>
         </div>
       </div>
@@ -285,10 +288,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="md:w-[295px] shrink-0 border-b md:border-b-0 md:border-r border-[#262C3A] bg-[#13161D] flex flex-col min-h-[180px] md:min-h-0">
           <div className="px-3 py-2 border-b border-[#1E2330] flex items-center justify-between gap-2 shrink-0">
             <span className="text-xs font-medium text-[#CBD3E1]">
-              Таймлайн чекпойнтів
+              {t('history.timelineTitle')}
             </span>
             <span className="font-mono tabular-nums text-[11px] text-[#7E899E]">
-              {orderedDesc.length} рев.
+              {t('history.revsShort', { count: orderedDesc.length })}
             </span>
           </div>
 
@@ -296,10 +299,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             {orderedDesc.length === 0 ? (
               <div className="h-full min-h-[150px] flex flex-col items-center justify-center text-center px-4">
                 <p className="text-xs font-medium text-[#CBD3E1]">
-                  Історія чекпойнтів порожня
+                  {t('history.emptyTimelineTitle')}
                 </p>
                 <p className="mt-1 text-[11px] text-[#7E899E]">
-                  Створіть ручний чекпойнт або запустіть тестовий крок у «Потоці».
+                  {t('history.emptyTimelineDesc')}
                 </p>
               </div>
             ) : (
@@ -347,7 +350,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               ·
                             </span>
                             <span className={`font-medium ${sourceMeta.textClass}`}>
-                              {sourceMeta.label}
+                              {t(sourceMeta.labelKey)}
                             </span>
                             {isActive && (
                               <>
@@ -355,7 +358,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                   ·
                                 </span>
                                 <span className="font-semibold text-[#F5792A]">
-                                  Поточний
+                                  {t('history.activeBadge')}
                                 </span>
                               </>
                             )}
@@ -372,7 +375,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         <div className="mt-0.5 flex items-center justify-between gap-2 text-[10.5px] text-[#7E899E]">
                           <span className="truncate">{cp.deltaSummary}</span>
                           <span className="font-mono tabular-nums shrink-0">
-                            {cp.objectsSnapshot.length} обʼєкт.
+                            {cp.objectsSnapshot.length} {t('common.objectsShort')}
                           </span>
                         </div>
                       </button>
@@ -395,7 +398,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     <div className="flex items-center gap-2 text-xs">
                       <GitCommitHorizontal className="w-3.5 h-3.5 text-[#F5792A] shrink-0" />
                       <span className="font-mono font-semibold text-[#F1F4F9]">
-                        Рев. #{selectedCheckpoint.revision}
+                        {t('history.revPrefix', { rev: selectedCheckpoint.revision })}
                       </span>
                       <span className="text-[#4B5568]" aria-hidden="true">
                         ·
@@ -408,10 +411,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       <span>{selectedCheckpoint.timestamp}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-sans">
-                        {SOURCE_META[selectedCheckpoint.source].label}
+                        {t(SOURCE_META[selectedCheckpoint.source].labelKey)}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span>{selectedCheckpoint.objectsSnapshot.length} обʼєкт.</span>
+                      <span>
+                        {selectedCheckpoint.objectsSnapshot.length} {t('common.objectsShort')}
+                      </span>
                     </div>
                   </div>
 
@@ -421,8 +426,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     onClick={() => onRequestRollback(selectedCheckpoint)}
                     title={
                       isSelectedActive
-                        ? 'Ця ревізія вже є поточною активною у сцені'
-                        : `Відновити сцену до ревізії #${selectedCheckpoint.revision}`
+                        ? t('history.rollbackBtnTitleActive')
+                        : t('history.rollbackBtnTitle', {
+                            rev: selectedCheckpoint.revision,
+                          })
                     }
                     className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed ${
                       isSelectedActive
@@ -433,8 +440,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>
                       {isSelectedActive
-                        ? `Поточна рев. #${selectedCheckpoint.revision}`
-                        : `Відкотитись до рев. #${selectedCheckpoint.revision}`}
+                        ? t('history.activeRevBtn', { rev: selectedCheckpoint.revision })
+                        : t('history.rollbackToRev', { rev: selectedCheckpoint.revision })}
                     </span>
                   </button>
                 </div>
@@ -443,7 +450,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
                   <PreviewGrid2x2
                     objects={selectedCheckpoint.objectsSnapshot}
-                    label={`2×2 Ортографічний знімок · #${selectedCheckpoint.revision} ${selectedCheckpoint.title}`}
+                    label={t('history.snapshotLabel', {
+                      rev: selectedCheckpoint.revision,
+                      title: selectedCheckpoint.title,
+                    })}
                   />
 
                   {/* Compact diff strip compared to preceding revision */}
@@ -451,16 +461,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     <div className="flex items-center justify-between gap-2 text-[11px] text-[#7E899E] mb-1.5">
                       <span>
                         {precedingForSelected
-                          ? `Зміни відносно рев. #${precedingForSelected.revision} (${precedingForSelected.title})`
-                          : 'Початкова ревізія сцени'}
+                          ? t('history.changesSince', {
+                              rev: precedingForSelected.revision,
+                              title: precedingForSelected.title,
+                            })
+                          : t('history.initialRevision')}
                       </span>
                       {inspectDiff && (
                         <span className="font-mono tabular-nums text-[#CBD3E1]">
-                          Дельта:{' '}
+                          {t('history.deltaLabel')}{' '}
                           {inspectDiff.countDelta > 0
                             ? `+${inspectDiff.countDelta}`
                             : inspectDiff.countDelta}{' '}
-                          обʼєкт.
+                          {t('common.objectsShort')}
                         </span>
                       )}
                     </div>
@@ -472,23 +485,23 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       <div className="space-y-1 font-mono text-[11px]">
                         {inspectDiff.added.length > 0 && (
                           <div className="text-[#22C55E]">
-                            + Додано: {inspectDiff.added.join(', ')}
+                            {t('history.diffAdded')} {inspectDiff.added.join(', ')}
                           </div>
                         )}
                         {inspectDiff.removed.length > 0 && (
                           <div className="text-[#EF4444]">
-                            − Видалено: {inspectDiff.removed.join(', ')}
+                            {t('history.diffRemoved')} {inspectDiff.removed.join(', ')}
                           </div>
                         )}
                         {inspectDiff.modified.length > 0 && (
                           <div className="text-[#F59E0B]">
-                            ~ Змінено: {inspectDiff.modified.join(', ')}
+                            {t('history.diffModified')} {inspectDiff.modified.join(', ')}
                           </div>
                         )}
                       </div>
                     ) : (
                       <div className="text-[11px] text-[#8C96AA]">
-                        Без змін геометрії
+                        {t('history.noGeomChanges')}
                       </div>
                     )}
                   </div>
@@ -496,56 +509,56 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </>
             ) : (
               <div className="flex-1 flex items-center justify-center p-6 text-xs text-[#7E899E]">
-                Оберіть чекпойнт ліворуч для перегляду.
+                {t('history.selectLeftPrompt')}
               </div>
             )
           ) : !canCompare || !beforeCheckpoint || !afterCheckpoint ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10">
               <p className="text-xs font-medium text-[#CBD3E1]">
-                Недостатньо ревізій для порівняння «До / Після»
+                {t('history.notEnoughTitle')}
               </p>
               <p className="mt-1 text-[11px] text-[#7E899E] max-w-[320px] leading-relaxed">
-                Створіть ще один чекпойнт або виконайте тестовий крок у вкладці «Потік», щоб порівняти зміни геометрії.
+                {t('history.notEnoughDesc')}
               </p>
             </div>
           ) : (
-            /* Mode B — До / Після Comparison */
+            /* Mode B — Before / After Comparison */
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               {/* Comparison pickers & layout sub-toggle */}
               <div className="px-4 py-2 border-b border-[#262C3A] bg-[#13161D]/70 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-medium text-[#7E899E]">
-                      До:
+                      {t('history.beforeLabel')}
                     </span>
                     <CustomSelect<string>
                       value={beforeCheckpoint.id}
                       options={checkpointSelectOptions}
                       onChange={setBeforeId}
-                      ariaLabel="Обрати чекпойнт До"
+                      ariaLabel={t('history.selectBeforeAria')}
                       size="sm"
                       className="w-[148px]"
                     />
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-medium text-[#7E899E]">
-                      Після:
+                      {t('history.afterLabel')}
                     </span>
                     <CustomSelect<string>
                       value={afterCheckpoint.id}
                       options={checkpointSelectOptions}
                       onChange={setAfterId}
-                      ariaLabel="Обрати чекпойнт Після"
+                      ariaLabel={t('history.selectAfterAria')}
                       size="sm"
                       className="w-[148px]"
                     />
                   </div>
                 </div>
 
-                {/* Sub-toggle: Повзунок | Поруч */}
+                {/* Sub-toggle: Slider | Side by Side */}
                 <div
                   role="group"
-                  aria-label="Спосіб порівняння До і Після"
+                  aria-label={t('history.compareLayoutAria')}
                   className="inline-flex items-center p-0.5 rounded-md bg-[#161A23] border border-[#262C3A]"
                 >
                   <button
@@ -559,7 +572,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     }`}
                   >
                     <SlidersHorizontal className="w-3 h-3" />
-                    <span>Повзунок</span>
+                    <span>{t('history.layoutSlider')}</span>
                   </button>
                   <button
                     type="button"
@@ -572,7 +585,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     }`}
                   >
                     <Columns2 className="w-3 h-3" />
-                    <span>Поруч</span>
+                    <span>{t('history.layoutSideBySide')}</span>
                   </button>
                 </div>
               </div>
@@ -583,11 +596,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#8C96AA]">
                       <span>
-                        До: #{beforeCheckpoint.revision} ({beforeCheckpoint.objectsSnapshot.length} обʼєкт.)
+                        {t('history.beforeLabel')} #{beforeCheckpoint.revision} (
+                        {beforeCheckpoint.objectsSnapshot.length} {t('common.objectsShort')})
                       </span>
                       <span className="text-[#F5792A]">{sliderPos}%</span>
                       <span>
-                        Після: #{afterCheckpoint.revision} ({afterCheckpoint.objectsSnapshot.length} обʼєкт.)
+                        {t('history.afterLabel')} #{afterCheckpoint.revision} (
+                        {afterCheckpoint.objectsSnapshot.length} {t('common.objectsShort')})
                       </span>
                     </div>
 
@@ -611,12 +626,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       }}
                       className="relative select-none cursor-ew-resize rounded-lg overflow-hidden"
                     >
-                      {/* Base layer: Після */}
+                      {/* Base layer: After */}
                       <div className="w-full">
                         <PreviewGrid2x2 objects={afterCheckpoint.objectsSnapshot} />
                       </div>
 
-                      {/* Overlay layer: До (clipped to left sliderPos%) */}
+                      {/* Overlay layer: Before (clipped to left sliderPos%) */}
                       <div
                         className="absolute inset-0 pointer-events-none"
                         style={{
@@ -639,10 +654,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                       {/* Corner badges */}
                       <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-[#0B0D11]/85 border border-[#262C3A] font-mono text-[10px] text-[#CBD3E1] pointer-events-none">
-                        До #{beforeCheckpoint.revision}
+                        {t('history.beforeLabel').replace(/:$/, '')} #{beforeCheckpoint.revision}
                       </span>
                       <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-[#0B0D11]/85 border border-[#F5792A]/50 font-mono text-[10px] text-[#F5792A] pointer-events-none">
-                        Після #{afterCheckpoint.revision}
+                        {t('history.afterLabel').replace(/:$/, '')} #{afterCheckpoint.revision}
                       </span>
                     </div>
 
@@ -653,7 +668,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       max={100}
                       value={sliderPos}
                       onChange={(event) => setSliderPos(Number(event.target.value))}
-                      aria-label="Повзунок порівняння До та Після"
+                      aria-label={t('history.sliderAria')}
                       className="w-full accent-[#F5792A] cursor-pointer h-1.5"
                     />
                   </div>
@@ -663,14 +678,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     <div className="rounded-lg bg-[#13161D] border border-[#262C3A] p-2">
                       <PreviewGrid2x2
                         objects={beforeCheckpoint.objectsSnapshot}
-                        label={`До · #${beforeCheckpoint.revision} ${beforeCheckpoint.title}`}
+                        label={t('history.sideBeforeLabel', {
+                          rev: beforeCheckpoint.revision,
+                          title: beforeCheckpoint.title,
+                        })}
                         compact
                       />
                     </div>
                     <div className="rounded-lg bg-[#13161D] border border-[#F5792A]/40 p-2">
                       <PreviewGrid2x2
                         objects={afterCheckpoint.objectsSnapshot}
-                        label={`Після · #${afterCheckpoint.revision} ${afterCheckpoint.title}`}
+                        label={t('history.sideAfterLabel', {
+                          rev: afterCheckpoint.revision,
+                          title: afterCheckpoint.title,
+                        })}
                         compact
                       />
                     </div>
@@ -682,7 +703,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   <div className="rounded-lg bg-[#13161D] border border-[#262C3A] px-3 py-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-[#7E899E] mb-1.5">
                       <span>
-                        Різниця #{beforeCheckpoint.revision} → #{afterCheckpoint.revision}
+                        {t('history.diffBetween', {
+                          before: beforeCheckpoint.revision,
+                          after: afterCheckpoint.revision,
+                        })}
                       </span>
                       <span
                         className={`font-mono tabular-nums font-semibold ${
@@ -693,7 +717,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               : 'text-[#8C96AA]'
                         }`}
                       >
-                        Дельта обʼєктів:{' '}
+                        {t('history.objectDelta')}{' '}
                         {compareDiff.countDelta > 0
                           ? `+${compareDiff.countDelta}`
                           : compareDiff.countDelta}
@@ -704,25 +728,25 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     compareDiff.removed.length === 0 &&
                     compareDiff.modified.length === 0 ? (
                       <div className="text-[11px] text-[#8C96AA]">
-                        Геометрія та список обʼєктів ідентичні
+                        {t('history.identicalGeom')}
                       </div>
                     ) : (
                       <div className="space-y-1 font-mono text-[11px]">
                         {compareDiff.added.length > 0 && (
                           <div className="text-[#22C55E]">
-                            + Додано ({compareDiff.added.length}):{' '}
+                            {t('history.diffAdded')} ({compareDiff.added.length}):{' '}
                             {compareDiff.added.join(', ')}
                           </div>
                         )}
                         {compareDiff.removed.length > 0 && (
                           <div className="text-[#EF4444]">
-                            − Видалено ({compareDiff.removed.length}):{' '}
+                            {t('history.diffRemoved')} ({compareDiff.removed.length}):{' '}
                             {compareDiff.removed.join(', ')}
                           </div>
                         )}
                         {compareDiff.modified.length > 0 && (
                           <div className="text-[#F59E0B]">
-                            ~ Змінено ({compareDiff.modified.length}):{' '}
+                            {t('history.diffModified')} ({compareDiff.modified.length}):{' '}
                             {compareDiff.modified.join(', ')}
                           </div>
                         )}
@@ -739,12 +763,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {/* Bottom Metrics Strip matching LiveFeedView & ContextView */}
       <footer className="px-4 py-2 bg-[#101319] border-t border-[#262C3A] flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
         <div className="flex items-center gap-2 text-[#9EA8BC] font-mono tabular-nums flex-wrap">
-          <span className="font-sans font-medium text-[#E6EAF2]">Історія</span>
+          <span className="font-sans font-medium text-[#E6EAF2]">
+            {t('history.footerLabel')}
+          </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             ·
           </span>
           <span>
-            Чекпойнтів:{' '}
+            {t('history.footerCount')}{' '}
             <strong className="font-medium text-[#E6EAF2]">
               {orderedDesc.length}
             </strong>
@@ -753,7 +779,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             •
           </span>
           <span>
-            Активна:{' '}
+            {t('history.footerActive')}{' '}
             <strong className="font-medium text-[#F5792A]">
               #{activeCheckpoint?.revision ?? 0}
             </strong>
@@ -761,14 +787,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-[#7E899E]">
-          <span>Швидкий відкат: Alt+Z</span>
+          <span>{t('history.footerQuickUndo')}</span>
           {dryRun && (
             <>
               <span className="text-[#4B5568]" aria-hidden="true">
                 ·
               </span>
               <span className="font-medium text-[#F59E0B]">
-                Dry Run активний
+                {t('common.dryRunActive')}
               </span>
             </>
           )}

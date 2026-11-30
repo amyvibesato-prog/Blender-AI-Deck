@@ -1,14 +1,17 @@
+import type { Locale } from '../i18n/types';
 import type {
   ActiveExecution,
   BridgeConnectionStatus,
   BridgeEvent,
   BridgeMode,
+  BridgeSettings,
   ContextScopeConfig,
   DeckMacro,
   SceneCheckpoint,
   SceneDigestSummary,
   SceneSnapshot,
   TokenEstimateStats,
+  WsConnectionState,
 } from '../types';
 
 export type BridgeStatusListener = (
@@ -18,9 +21,14 @@ export type BridgeStatusListener = (
 
 export interface BridgeAdapter {
   readonly mode: BridgeMode;
-  connect(): Promise<void>;
+  setLocale(locale: Locale): void;
+  connect(urlOverride?: string): Promise<void>;
   disconnect(): Promise<void>;
+  ping(): Promise<number>;
+  applyBridgeSettings(settings: BridgeSettings): void;
   getStatus(): BridgeConnectionStatus;
+  getWsConnectionState(): WsConnectionState;
+  getLastError(): string | null;
   getSceneDigest(): SceneDigestSummary;
   getSceneSnapshot(): SceneSnapshot;
   getCheckpoints(): SceneCheckpoint[];

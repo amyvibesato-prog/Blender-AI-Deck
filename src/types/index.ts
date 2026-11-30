@@ -1,6 +1,12 @@
 export type WindowMode = 'hud' | 'deck';
 
-export type DeckTab = 'feed' | 'context' | 'history' | 'macros' | 'bridge';
+export type DeckTab =
+  | 'feed'
+  | 'context'
+  | 'history'
+  | 'macros'
+  | 'analytics'
+  | 'bridge';
 
 export type BridgeMode = 'mock' | 'websocket';
 
@@ -163,4 +169,33 @@ export interface BlKitSignature {
   signature: string;
   description: string;
   example: string;
+}
+
+export type CheckpointStrategy =
+  | 'blender_undo_ram'
+  | 'collection_blend'
+  | 'full_blend';
+
+export type WsConnectionState =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'error';
+
+export interface BridgeSettings {
+  wsUrl: string;
+  timeoutMs: number;
+  autoReconnect: boolean;
+  autoCheckpointBeforeAi: boolean;
+  checkpointStrategy: CheckpointStrategy;
+  maxAutoCheckpoints: number;
+  protectManualCheckpoints: boolean;
+}
+
+export interface ExportedDeckConfig {
+  version: 1;
+  exportedAt: string;
+  bridgeSettings: BridgeSettings;
+  contextScope: ContextScopeConfig;
+  customMacros: DeckMacro[];
 }

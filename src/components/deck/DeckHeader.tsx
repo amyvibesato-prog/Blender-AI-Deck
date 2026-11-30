@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Minimize2, Pin } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
+import type { Locale, TranslationKey } from '../../i18n/types';
 import type { BridgeMode, DeckTab } from '../../types';
 import { BrandLogo } from '../ui/BrandLogo';
 import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
@@ -16,25 +18,18 @@ interface DeckHeaderProps {
   onTabChange: (tab: DeckTab) => void;
 }
 
-const BRIDGE_OPTIONS: CustomSelectOption<BridgeMode>[] = [
-  {
-    value: 'mock',
-    label: 'Mock Міст',
-    description: 'Локальна пісочниця без Blender',
-  },
-  {
-    value: 'websocket',
-    label: 'WebSocket',
-    description: 'ws://127.0.0.1:8765 (Етап 5)',
-  },
+const TAB_KEYS: { id: DeckTab; labelKey: TranslationKey }[] = [
+  { id: 'feed', labelKey: 'header.tabFeed' },
+  { id: 'context', labelKey: 'header.tabContext' },
+  { id: 'history', labelKey: 'header.tabHistory' },
+  { id: 'macros', labelKey: 'header.tabMacros' },
+  { id: 'analytics', labelKey: 'header.tabAnalytics' },
+  { id: 'bridge', labelKey: 'header.tabBridge' },
 ];
 
-const NAV_TABS: { id: DeckTab; label: string }[] = [
-  { id: 'feed', label: 'Потік' },
-  { id: 'context', label: 'Контекст' },
-  { id: 'history', label: 'Історія' },
-  { id: 'macros', label: 'Макроси' },
-  { id: 'bridge', label: 'Міст' },
+const LOCALE_OPTIONS: { value: Locale; label: string }[] = [
+  { value: 'uk', label: 'UA' },
+  { value: 'en', label: 'EN' },
 ];
 
 export const DeckHeader: React.FC<DeckHeaderProps> = ({
@@ -48,6 +43,24 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
   onCollapseToHud,
   onTabChange,
 }) => {
+  const { locale, setLocale, t } = useI18n();
+
+  const bridgeOptions = useMemo<CustomSelectOption<BridgeMode>[]>(
+    () => [
+      {
+        value: 'mock',
+        label: t('header.mockLabel'),
+        description: t('header.mockDesc'),
+      },
+      {
+        value: 'websocket',
+        label: t('header.wsLabel'),
+        description: t('header.wsDesc'),
+      },
+    ],
+    [t]
+  );
+
   return (
     <header className="bg-[#13161D] border-b border-[#262C3A] shrink-0">
       {/* Top utility bar */}
@@ -61,12 +74,12 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
         </div>
 
         {/* Right controls */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <CustomSelect<BridgeMode>
             value={bridgeMode}
-            options={BRIDGE_OPTIONS}
+            options={bridgeOptions}
             onChange={onBridgeModeChange}
-            ariaLabel="Режим мосту MCP"
+            ariaLabel={t('header.bridgeAriaLabel')}
             className="w-[144px]"
           />
 
@@ -76,7 +89,7 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
             role="switch"
             aria-checked={dryRun}
             onClick={onToggleDryRun}
-            title="У режимі Dry Run кроки лише перевіряються без змін сцени"
+            title={t('header.dryRunTitle')}
             className="inline-flex items-center gap-2 h-8 px-2 rounded-md hover:bg-[#1A1F29] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 whitespace-nowrap shrink-0"
           >
             <span
@@ -95,21 +108,43 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
                 dryRun ? 'text-[#FBBF24]' : 'text-[#CBD3E1]'
               }`}
             >
-              Dry Run
+              {t('common.dryRun')}
             </span>
           </button>
+
+          {/* Compact UA / EN segmented pill switcher */}
+          <div
+            role="group"
+            aria-label={t('header.langSwitcherAria')}
+            className="inline-flex items-center h-8 p-0.5 rounded-md bg-[#1A1F29] border border-[#262C3A] shrink-0"
+          >
+            {LOCALE_OPTIONS.map((item) => {
+              const active = locale === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setLocale(item.value)}
+                  className={`h-6.5 px-2 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#262E3F] text-[#F5792A]'
+                      : 'text-[#8C96AA] hover:text-[#E6EAF2]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
           {/* Pin icon toggle button matching Compact HUD style */}
           <button
             type="button"
             onClick={onTogglePin}
             aria-pressed={alwaysOnTop}
-            title={
-              alwaysOnTop
-                ? 'Поверх усіх вікон увімкнено (Alt+P)'
-                : 'Закріпити поверх усіх вікон (Alt+P)'
-            }
-            aria-label="Поверх усіх вікон"
+            title={alwaysOnTop ? t('header.pinTitleOn') : t('header.pinTitleOff')}
+            aria-label={t('header.pinAria')}
             className={`w-8 h-8 rounded-md border flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 ${
               alwaysOnTop
                 ? 'bg-[#F5792A] border-[#F5792A] text-[#0B0D11] hover:bg-[#FF883E]'
@@ -124,21 +159,21 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
           <button
             type="button"
             onClick={onCollapseToHud}
-            title="Згорнути в компактний HUD (Alt+H)"
+            title={t('header.collapseHudTitle')}
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#E6EAF2] hover:bg-[#232938] hover:border-[#3A4459] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70"
           >
             <Minimize2 className="w-3.5 h-3.5 text-[#9EA8BC]" />
-            <span>Згорнути в HUD</span>
+            <span>{t('header.collapseHud')}</span>
           </button>
         </div>
       </div>
 
       {/* Navigation tabs */}
       <nav
-        aria-label="Розділи панелі"
+        aria-label={t('header.navAriaLabel')}
         className="px-4 flex items-center gap-5 overflow-x-auto"
       >
-        {NAV_TABS.map((tab) => {
+        {TAB_KEYS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
@@ -153,7 +188,7 @@ export const DeckHeader: React.FC<DeckHeaderProps> = ({
                   : 'text-[#8C96AA] hover:text-[#D9DFE9]'
               }`}
             >
-              {tab.label}
+              {t(tab.labelKey)}
               {isActive && (
                 <span
                   className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#F5792A] rounded-t"

@@ -12,6 +12,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
 import type {
   ActiveExecution,
   BridgeEvent,
@@ -43,12 +44,6 @@ interface LiveFeedViewProps {
   onCopyErrorForAi: (event: BridgeEvent) => void;
 }
 
-const FILTER_OPTIONS: CustomSelectOption<EventFilterType>[] = [
-  { value: 'all', label: 'Усі події' },
-  { value: 'ok', label: 'Успішні' },
-  { value: 'error', label: 'Помилки' },
-  { value: 'dry_run', label: 'Dry Run' },
-];
 
 const PYTHON_KEYWORDS = new Set([
   'import',
@@ -155,7 +150,19 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   onCopyCode,
   onCopyErrorForAi,
 }) => {
+  const { locale, t } = useI18n();
   const isBusy = activeExecution !== null;
+  const numberLocale = locale === 'en' ? 'en-US' : 'uk-UA';
+
+  const filterOptions = useMemo<CustomSelectOption<EventFilterType>[]>(
+    () => [
+      { value: 'all', label: t('feed.filterAll') },
+      { value: 'ok', label: t('feed.filterOk') },
+      { value: 'error', label: t('feed.filterError') },
+      { value: 'dry_run', label: t('feed.filterDryRun') },
+    ],
+    [t]
+  );
 
   const filteredEvents = useMemo(() => {
     return events.filter((event) => {
@@ -198,7 +205,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
       <div className="px-4 py-2 bg-[#101319] border-b border-[#262C3A] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-[11px] font-medium text-[#7E899E] whitespace-nowrap mr-0.5">
-            Симуляція MCP
+            {t('feed.simLabel')}
           </span>
 
           <button
@@ -208,7 +215,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#E6EAF2] hover:bg-[#222938] hover:border-[#22C55E]/50 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Play className="w-3 h-3 text-[#22C55E]" />
-            <span>Тестовий крок (OK)</span>
+            <span>{t('feed.testStepOk')}</span>
           </button>
 
           <button
@@ -218,7 +225,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#E6EAF2] hover:bg-[#222938] hover:border-[#EF4444]/50 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <AlertCircle className="w-3 h-3 text-[#EF4444]" />
-            <span>Тестова помилка</span>
+            <span>{t('feed.testError')}</span>
           </button>
 
           <button
@@ -228,16 +235,16 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-transparent border border-[#262C3A] text-xs font-medium text-[#9EA8BC] hover:text-[#FCA5A5] hover:bg-[#EF4444]/10 hover:border-[#EF4444]/35 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Trash2 className="w-3 h-3" />
-            <span>Очистити лог</span>
+            <span>{t('feed.clearLog')}</span>
           </button>
         </div>
 
         <div className="flex items-center gap-2">
           <CustomSelect<EventFilterType>
             value={filter}
-            options={FILTER_OPTIONS}
+            options={filterOptions}
             onChange={onFilterChange}
-            ariaLabel="Фільтр подій потоку"
+            ariaLabel={t('feed.filterAria')}
             size="sm"
             className="w-[128px]"
           />
@@ -259,7 +266,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   </span>
                 </div>
                 <span className="text-[11px] font-medium text-[#F5792A] whitespace-nowrap">
-                  Виконання...
+                  {t('feed.runningStatus')}
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-[#9EA8BC] truncate">
@@ -277,13 +284,13 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center px-5 py-8">
                 <p className="text-xs font-medium text-[#CBD3E1]">
                   {events.length === 0
-                    ? 'Журнал подій порожній'
-                    : 'Немає подій за обраним фільтром'}
+                    ? t('feed.emptyTitle')
+                    : t('feed.emptyFilteredTitle')}
                 </p>
                 <p className="mt-1 text-[11px] text-[#7E899E] leading-relaxed">
                   {events.length === 0
-                    ? 'Запустіть тестовий крок або помилку на панелі симуляції MCP.'
-                    : 'Оберіть інший фільтр, щоб побачити всі зафіксовані виклики.'}
+                    ? t('feed.emptyDesc')
+                    : t('feed.emptyFilteredDesc')}
                 </p>
                 <button
                   type="button"
@@ -295,7 +302,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   disabled={isBusy}
                   className="mt-3 h-7 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#F5792A] hover:bg-[#222938] transition-colors cursor-pointer disabled:opacity-45"
                 >
-                  {events.length === 0 ? 'Запустити тестовий крок' : 'Показати всі події'}
+                  {events.length === 0
+                    ? t('feed.emptyAction')
+                    : t('feed.emptyFilteredAction')}
                 </button>
               </div>
             ) : (
@@ -326,12 +335,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                           {isError ? (
                             <XCircle
                               className="w-3 h-3 text-[#EF4444] shrink-0"
-                              aria-label="Помилка"
+                              aria-label={t('feed.statusError')}
                             />
                           ) : (
                             <Check
                               className="w-3 h-3 text-[#22C55E] shrink-0"
-                              aria-label="Успішно"
+                              aria-label={t('feed.statusOk')}
                             />
                           )}
                           <span>{event.tool}</span>
@@ -348,10 +357,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                                 : 'text-[#22C55E]'
                           }
                         >
-                          {event.durationMs} мс
+                          {event.durationMs} {t('common.ms')}
                         </span>
                         <span className="text-[#8C96AA]">
-                          +{event.tokensDelta} tok
+                          +{event.tokensDelta} {t('common.tok')}
                         </span>
                       </div>
                     </div>
@@ -362,7 +371,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       </p>
                       {event.dryRun && (
                         <span className="text-[10px] font-medium text-[#F59E0B] shrink-0">
-                          Dry Run
+                          {t('feed.dryRunBadge')}
                         </span>
                       )}
                     </div>
@@ -394,7 +403,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                           : 'text-[#22C55E]'
                       }`}
                     >
-                      {selectedEvent.status === 'error' ? 'Помилка' : 'Успішно'}
+                      {selectedEvent.status === 'error'
+                        ? t('feed.statusError')
+                        : t('feed.statusOk')}
                     </span>
                     {selectedEvent.dryRun && (
                       <>
@@ -403,7 +414,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         </span>
                         <span className="inline-flex items-center gap-1 text-[#F59E0B] font-medium">
                           <FlaskConical className="w-3 h-3" />
-                          <span>Dry Run (без змін сцени)</span>
+                          <span>{t('common.dryRunNoSceneChange')}</span>
                         </span>
                       </>
                     )}
@@ -411,16 +422,20 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 
                   <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#8C96AA]">
                     <span>{selectedEvent.timestamp}</span>
-                    <span>{selectedEvent.durationMs} мс</span>
-                    <span>+{selectedEvent.tokensDelta} tok</span>
+                    <span>
+                      {selectedEvent.durationMs} {t('common.ms')}
+                    </span>
+                    <span>
+                      +{selectedEvent.tokensDelta} {t('common.tok')}
+                    </span>
                     <button
                       type="button"
                       onClick={() => onCopyCode(selectedEvent)}
                       className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-[#CBD3E1] hover:text-white transition-colors cursor-pointer"
-                      title="Скопіювати Python-код"
+                      title={t('feed.copyCodeTitle')}
                     >
                       <Copy className="w-3 h-3" />
-                      <span>Код</span>
+                      <span>{t('common.code')}</span>
                     </button>
                   </div>
                 </div>
@@ -436,7 +451,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   <div className="px-3 py-1.5 border-b border-[#1E2432] flex items-center justify-between text-[11px] text-[#7E899E]">
                     <span>Python · bl_kit / bpy</span>
                     <span className="font-mono tabular-nums">
-                      {selectedEvent.code.split('\n').length} рядк.
+                      {selectedEvent.code.split('\n').length} {t('common.linesShort')}
                     </span>
                   </div>
                   <pre className="p-3 overflow-x-auto font-mono text-[12px] leading-[1.6] tabular-nums">
@@ -462,7 +477,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         <AlertCircle className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />
                         <span className="text-xs font-semibold text-[#FCA5A5] truncate">
-                          Трейсбек Blender Python
+                          {t('feed.tracebackTitle')}
                         </span>
                       </div>
                       <button
@@ -471,7 +486,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#EF4444] text-white text-[11px] font-semibold hover:bg-[#DC2626] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FCA5A5]"
                       >
                         <Copy className="w-3 h-3" />
-                        <span>Скопіювати помилку для AI</span>
+                        <span>{t('feed.copyErrorForAi')}</span>
                       </button>
                     </div>
                     <pre className="p-3 overflow-x-auto font-mono text-[11.5px] leading-relaxed text-[#FECACA] whitespace-pre-wrap break-words">
@@ -490,7 +505,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     className="inline-flex items-center gap-2 text-xs font-medium text-[#CBD3E1] hover:text-white transition-colors cursor-pointer"
                   >
                     <LayoutGrid className="w-3.5 h-3.5 text-[#F5792A]" />
-                    <span>2×2 Превʼю вʼюпорту</span>
+                    <span>{t('feed.previewTitle')}</span>
                     {latestPreviewSnapshot && (
                       <span className="text-[11px] text-[#7E899E] font-normal hidden sm:inline">
                         · {latestPreviewSnapshot.activeObject} ({latestPreviewSnapshot.capturedAt})
@@ -509,7 +524,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     disabled={isBusy}
                     className="h-6 px-2 rounded bg-[#1A1F29] border border-[#262C3A] text-[11px] font-medium text-[#CBD3E1] hover:text-white hover:border-[#3A4459] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45"
                   >
-                    Оновити 2×2
+                    {t('feed.refreshPreview')}
                   </button>
                 </div>
 
@@ -525,7 +540,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       />
                     ) : (
                       <div className="rounded-md bg-[#101319] border border-[#222836] px-3 py-2 text-[11px] text-[#7E899E]">
-                        Превʼю ще не захоплено. Натисніть «Оновити 2×2», щоб зняти 4 ракурси сцени.
+                        {t('feed.noPreviewYet')}
                       </div>
                     )}
                   </div>
@@ -535,10 +550,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-10">
               <p className="text-xs font-medium text-[#CBD3E1]">
-                Немає обраної події для інспекції
+                {t('feed.noSelectedTitle')}
               </p>
               <p className="mt-1 text-[11px] text-[#7E899E] max-w-[300px] leading-relaxed">
-                Оберіть рядок у потоці ліворуч або запустіть тестовий виклик MCP, щоб переглянути код Python і трейсбеки.
+                {t('feed.noSelectedDesc')}
               </p>
             </div>
           )}
@@ -548,21 +563,23 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
       {/* Bottom metrics strip matching visual mockup */}
       <footer className="px-4 py-2 bg-[#101319] border-t border-[#262C3A] flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
         <div className="flex items-center gap-2 text-[#9EA8BC] font-mono tabular-nums flex-wrap">
-          <span className="font-sans font-medium text-[#E6EAF2]">Метрики</span>
+          <span className="font-sans font-medium text-[#E6EAF2]">
+            {t('feed.metricsLabel')}
+          </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             ·
           </span>
           <span>
-            Токени:{' '}
+            {t('feed.metricsTokens')}{' '}
             <strong className="font-medium text-[#E6EAF2]">
-              {metrics.totalTokens.toLocaleString('uk-UA')}
+              {metrics.totalTokens.toLocaleString(numberLocale)}
             </strong>
           </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             •
           </span>
           <span>
-            Виклики:{' '}
+            {t('feed.metricsCalls')}{' '}
             <strong className="font-medium text-[#E6EAF2]">
               {metrics.totalCalls}
             </strong>
@@ -571,16 +588,19 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             •
           </span>
           <span>
-            Затримка:{' '}
+            {t('feed.metricsLatency')}{' '}
             <strong className="font-medium text-[#E6EAF2]">
-              {metrics.avgLatency} мс
+              {metrics.avgLatency} {t('common.ms')}
             </strong>
           </span>
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-[#7E899E] font-mono tabular-nums">
           <span>
-            Сцена: {sceneDigest.objectCount} обʼєкт. · рев. #{sceneDigest.revision}
+            {t('feed.sceneStatus', {
+              count: sceneDigest.objectCount,
+              rev: sceneDigest.revision,
+            })}
           </span>
           {dryRun && (
             <>
@@ -588,7 +608,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 ·
               </span>
               <span className="font-sans font-medium text-[#F59E0B]">
-                Dry Run активний
+                {t('common.dryRunActive')}
               </span>
             </>
           )}

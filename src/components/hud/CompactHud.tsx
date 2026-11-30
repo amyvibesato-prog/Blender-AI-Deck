@@ -1,5 +1,7 @@
 import React from 'react';
 import { LayoutGrid, Maximize2, Pin, Undo2 } from 'lucide-react';
+import { useI18n } from '../../i18n/I18nContext';
+import type { TranslationKey } from '../../i18n/types';
 import type {
   ActiveExecution,
   BridgeConnectionStatus,
@@ -22,25 +24,25 @@ interface CompactHudProps {
 
 const STATUS_META: Record<
   BridgeConnectionStatus,
-  { label: string; dotClass: string; textClass: string }
+  { labelKey: TranslationKey; dotClass: string; textClass: string }
 > = {
   idle: {
-    label: 'Очікування',
+    labelKey: 'hud.statusIdle',
     dotClass: 'bg-[#22C55E]',
     textClass: 'text-[#CBD3E1]',
   },
   running: {
-    label: 'Виконання...',
+    labelKey: 'hud.statusRunning',
     dotClass: 'bg-[#22C55E] animate-pulse',
     textClass: 'text-[#F1F4F9]',
   },
   error: {
-    label: 'Помилка',
+    labelKey: 'hud.statusError',
     dotClass: 'bg-[#EF4444]',
     textClass: 'text-[#FCA5A5]',
   },
   disconnected: {
-    label: 'Відключено',
+    labelKey: 'hud.statusDisconnected',
     dotClass: 'bg-[#64748B]',
     textClass: 'text-[#94A3B8]',
   },
@@ -59,16 +61,18 @@ export const CompactHud: React.FC<CompactHudProps> = ({
   onTogglePin,
   onExpand,
 }) => {
+  const { locale, t } = useI18n();
   const statusInfo = STATUS_META[status];
   const actionLabel = activeExecution
     ? `${activeExecution.tool}: ${activeExecution.label}`
     : lastEvent
       ? `${lastEvent.tool} — ${lastEvent.summary}`
-      : 'Готово до команд MCP';
+      : t('hud.readyForMcp');
+  const numberLocale = locale === 'en' ? 'en-US' : 'uk-UA';
 
   return (
     <section
-      aria-label="Компактна панель HUD"
+      aria-label={t('hud.ariaLabel')}
       className="w-full max-w-[620px] min-h-[56px] rounded-xl bg-[#13161D] border border-[#262C3A] shadow-[0_18px_48px_rgba(0,0,0,0.65)] px-3.5 py-2 flex items-center justify-between gap-3 relative overflow-hidden"
     >
       {/* Subtle running progress indicator along top edge */}
@@ -92,7 +96,7 @@ export const CompactHud: React.FC<CompactHudProps> = ({
           <span
             className={`font-semibold whitespace-nowrap shrink-0 ${statusInfo.textClass}`}
           >
-            {statusInfo.label}
+            {t(statusInfo.labelKey)}
           </span>
           <span className="text-[#4B5568] shrink-0" aria-hidden="true">
             ·
@@ -108,17 +112,17 @@ export const CompactHud: React.FC<CompactHudProps> = ({
         {dryRun && (
           <span
             className="text-[11px] font-medium text-[#F59E0B] whitespace-nowrap shrink-0"
-            title="Увімкнено режим Dry Run (без змін сцени)"
+            title={t('hud.dryRunTitle')}
           >
-            Dry Run
+            {t('common.dryRun')}
           </span>
         )}
 
         <span
           className="font-mono tabular-nums text-[11px] text-[#9EA8BC] bg-[#1A1F29] border border-[#262C3A] rounded-md px-2 py-0.5 whitespace-nowrap shrink-0"
-          title="Активний бюджет токенів Scene Digest (оновлюється при передачі Scope у Міст)"
+          title={t('hud.tokensBudgetTitle')}
         >
-          ~{totalTokens.toLocaleString('uk-UA')} tok
+          ~{totalTokens.toLocaleString(numberLocale)} {t('common.tok')}
         </span>
       </div>
 
@@ -128,8 +132,8 @@ export const CompactHud: React.FC<CompactHudProps> = ({
           type="button"
           onClick={onUndo}
           disabled={isBusy}
-          title="AI Undo — відкат останнього кроку (Alt+Z)"
-          aria-label="AI Undo"
+          title={t('hud.undoTitle')}
+          aria-label={t('hud.undoAria')}
           className="w-8 h-8 rounded-lg bg-[#1A1F29] border border-[#262C3A] text-[#CBD3E1] hover:text-white hover:bg-[#232938] hover:border-[#364055] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <Undo2 className="w-4 h-4" />
@@ -139,8 +143,8 @@ export const CompactHud: React.FC<CompactHudProps> = ({
           type="button"
           onClick={onCapturePreview}
           disabled={isBusy}
-          title="Захопити 2×2 превʼю сцени"
-          aria-label="2×2 Превʼю"
+          title={t('hud.previewTitle')}
+          aria-label={t('hud.previewAria')}
           className="w-8 h-8 rounded-lg bg-[#1A1F29] border border-[#262C3A] text-[#CBD3E1] hover:text-white hover:bg-[#232938] hover:border-[#364055] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <LayoutGrid className="w-4 h-4" />
@@ -150,12 +154,8 @@ export const CompactHud: React.FC<CompactHudProps> = ({
           type="button"
           onClick={onTogglePin}
           aria-pressed={alwaysOnTop}
-          title={
-            alwaysOnTop
-              ? 'Відкріпити вікно (Alt+P)'
-              : 'Поверх усіх вікон (Alt+P)'
-          }
-          aria-label="Поверх усіх вікон"
+          title={alwaysOnTop ? t('hud.pinTitleOn') : t('hud.pinTitleOff')}
+          aria-label={t('hud.pinAria')}
           className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 ${
             alwaysOnTop
               ? 'bg-[#F5792A] border-[#F5792A] text-[#0B0D11] hover:bg-[#FF883E]'
@@ -170,8 +170,8 @@ export const CompactHud: React.FC<CompactHudProps> = ({
         <button
           type="button"
           onClick={onExpand}
-          title="Розгорнути панель (Alt+H)"
-          aria-label="Розгорнути"
+          title={t('hud.expandTitle')}
+          aria-label={t('hud.expandAria')}
           className="w-8 h-8 rounded-lg bg-[#1A1F29] border border-[#262C3A] text-[#CBD3E1] hover:text-white hover:bg-[#232938] hover:border-[#364055] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70 flex items-center justify-center transition-colors cursor-pointer"
         >
           <Maximize2 className="w-4 h-4" />

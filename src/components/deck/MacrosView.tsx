@@ -21,6 +21,8 @@ import {
   BL_KIT_SIGNATURES,
   BL_KIT_SYSTEM_CHEATSHEET,
 } from '../../data/blKitCatalog';
+import { useI18n } from '../../i18n/I18nContext';
+import type { TranslationKey } from '../../i18n/types';
 import type { DeckMacro, MacroCategory } from '../../types';
 import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
 
@@ -41,24 +43,26 @@ interface MacrosViewProps {
   onCopyText: (text: string, title: string, description?: string) => void;
 }
 
-const CATEGORY_FILTER_OPTIONS: CustomSelectOption<MacroCategoryFilter>[] = [
-  { value: 'all', label: 'Усі категорії' },
-  { value: 'lighting', label: 'Світло' },
-  { value: 'geometry', label: 'Геометрія' },
-  { value: 'scene', label: 'Сцена' },
-  { value: 'render', label: 'Рендер' },
-  { value: 'custom', label: 'Власні' },
-];
-
-const CATEGORY_LABELS: Record<
+const CATEGORY_META: Record<
   MacroCategory,
-  { label: string; textClass: string }
+  { labelKey: TranslationKey; textClass: string }
 > = {
-  lighting: { label: 'Світло', textClass: 'text-[#FCD34D]' },
-  geometry: { label: 'Геометрія', textClass: 'text-[#7DD3FC]' },
-  scene: { label: 'Сцена', textClass: 'text-[#6EE7B7]' },
-  render: { label: 'Рендер', textClass: 'text-[#C4B5FD]' },
-  custom: { label: 'Власний', textClass: 'text-[#F5792A]' },
+  lighting: { labelKey: 'macros.catLighting', textClass: 'text-[#FCD34D]' },
+  geometry: { labelKey: 'macros.catGeometry', textClass: 'text-[#7DD3FC]' },
+  scene: { labelKey: 'macros.catScene', textClass: 'text-[#6EE7B7]' },
+  render: { labelKey: 'macros.catRender', textClass: 'text-[#C4B5FD]' },
+  custom: { labelKey: 'macros.catCustomBadge', textClass: 'text-[#F5792A]' },
+};
+
+const BL_KIT_SIG_DESC_KEYS: Record<string, TranslationKey> = {
+  clear_col: 'blKitSigs.clear_col',
+  make_mat: 'blKitSigs.make_mat',
+  add_mesh: 'blKitSigs.add_mesh',
+  bevel_smooth: 'blKitSigs.bevel_smooth',
+  setup_three_point: 'blKitSigs.setup_three_point',
+  set_cam: 'blKitSigs.set_cam',
+  scene_digest: 'blKitSigs.scene_digest',
+  preview_2x2: 'blKitSigs.preview_2x2',
 };
 
 export const MacrosView: React.FC<MacrosViewProps> = ({
@@ -74,12 +78,26 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
   onRequestDeleteMacro,
   onCopyText,
 }) => {
+  const { locale, t } = useI18n();
   const [subView, setSubView] = useState<MacrosSubView>('macros');
   const [categoryFilter, setCategoryFilter] =
     useState<MacroCategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCodeIds, setExpandedCodeIds] = useState<string[]>([]);
   const [cheatsheetPreviewOpen, setCheatsheetPreviewOpen] = useState(false);
+  const numberLocale = locale === 'en' ? 'en-US' : 'uk-UA';
+
+  const categoryFilterOptions = useMemo<CustomSelectOption<MacroCategoryFilter>[]>(
+    () => [
+      { value: 'all', label: t('macros.catAll') },
+      { value: 'lighting', label: t('macros.catLighting') },
+      { value: 'geometry', label: t('macros.catGeometry') },
+      { value: 'scene', label: t('macros.catScene') },
+      { value: 'render', label: t('macros.catRender') },
+      { value: 'custom', label: t('macros.catCustom') },
+    ],
+    [t]
+  );
 
   const filteredMacros = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -111,10 +129,10 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
     <div className="flex-1 min-h-0 flex flex-col">
       {/* Top Sub-View Bar */}
       <div className="px-4 py-2 bg-[#101319] border-b border-[#262C3A] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        {/* Segmented switcher: Швидкі макроси | Шпаргалка bl_kit */}
+        {/* Segmented switcher: Quick Macros | bl_kit Cheatsheet */}
         <div
           role="group"
-          aria-label="Підрозділи макросів"
+          aria-label={t('macros.subViewAria')}
           className="inline-flex items-center p-0.5 rounded-md bg-[#161A23] border border-[#262C3A]"
         >
           <button
@@ -128,7 +146,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
             }`}
           >
             <Zap className="w-3 h-3" />
-            <span>Швидкі макроси</span>
+            <span>{t('macros.subMacros')}</span>
           </button>
 
           <button
@@ -142,14 +160,16 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
             }`}
           >
             <BookOpen className="w-3 h-3" />
-            <span>Шпаргалка bl_kit</span>
+            <span>{t('macros.subCheatsheet')}</span>
           </button>
         </div>
 
         {/* Cumulative zero-token savings status */}
         <div className="flex items-center gap-2 font-mono tabular-nums text-[11.5px]">
           <span className="text-[#22C55E] font-medium">
-            0 tok · Зекономлено: ~{totalSavedTokens.toLocaleString('uk-UA')} tok
+            {t('macros.savingsHeader', {
+              tokens: totalSavedTokens.toLocaleString(numberLocale),
+            })}
           </span>
         </div>
       </div>
@@ -161,9 +181,9 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
             <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[220px]">
               <CustomSelect<MacroCategoryFilter>
                 value={categoryFilter}
-                options={CATEGORY_FILTER_OPTIONS}
+                options={categoryFilterOptions}
                 onChange={setCategoryFilter}
-                ariaLabel="Фільтр категорії макросів"
+                ariaLabel={t('macros.catFilterAria')}
                 size="sm"
                 className="w-[140px]"
               />
@@ -177,15 +197,15 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Пошук макроса..."
-                  aria-label="Пошук макроса"
+                  placeholder={t('macros.searchPlaceholder')}
+                  aria-label={t('macros.searchAria')}
                   className="w-full h-7 pl-8 pr-7 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs text-[#E6EAF2] placeholder:text-[#6E788C] focus:outline-none focus:border-[#F5792A]/70 transition-colors"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    aria-label="Очистити пошук"
+                    aria-label={t('macros.clearSearchAria')}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[#7E899E] hover:text-white cursor-pointer"
                   >
                     <X className="w-3 h-3" />
@@ -200,7 +220,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
               className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md bg-[#F5792A] text-[#0B0D11] text-xs font-semibold hover:bg-[#FF883E] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Новий макрос</span>
+              <span>{t('macros.newMacro')}</span>
             </button>
           </div>
 
@@ -209,10 +229,10 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
             {filteredMacros.length === 0 ? (
               <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-6 py-8">
                 <p className="text-xs font-medium text-[#CBD3E1]">
-                  Макросів за вашим фільтром не знайдено
+                  {t('macros.emptyTitle')}
                 </p>
                 <p className="mt-1 text-[11px] text-[#7E899E] max-w-[320px] leading-relaxed">
-                  Спробуйте змінити категорію, очистити пошук або створіть власний макрос для повторюваних дій.
+                  {t('macros.emptyDesc')}
                 </p>
                 <div className="mt-3 flex items-center gap-2">
                   <button
@@ -223,21 +243,21 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                     }}
                     className="h-7 px-3 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#CBD3E1] hover:text-white transition-colors cursor-pointer"
                   >
-                    Скинути фільтри
+                    {t('macros.resetFilters')}
                   </button>
                   <button
                     type="button"
                     onClick={onOpenNewMacro}
                     className="h-7 px-3 rounded-md bg-[#F5792A] text-[#0B0D11] text-xs font-semibold hover:bg-[#FF883E] transition-colors cursor-pointer"
                   >
-                    + Новий макрос
+                    + {t('macros.newMacro')}
                   </button>
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {filteredMacros.map((macro) => {
-                  const categoryMeta = CATEGORY_LABELS[macro.category];
+                  const categoryMeta = CATEGORY_META[macro.category];
                   const isCodeExpanded = expandedCodeIds.includes(macro.id);
                   const isRunningThis = runningMacroId === macro.id;
 
@@ -255,21 +275,27 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                             </h3>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
                               <span className={`font-medium ${categoryMeta.textClass}`}>
-                                {categoryMeta.label}
+                                {t(categoryMeta.labelKey)}
                               </span>
                               <span className="text-[#4B5568]" aria-hidden="true">
                                 ·
                               </span>
                               <span className="text-[#7E899E]">
-                                {macro.isBuiltIn ? 'Вбудований' : 'Власний'}
+                                {macro.isBuiltIn
+                                  ? t('macros.builtInBadge')
+                                  : t('macros.customBadge')}
                               </span>
                             </div>
                           </div>
 
                           <div className="text-right font-mono tabular-nums text-[10.5px] shrink-0">
-                            <div className="text-[#22C55E] font-semibold">0 tok</div>
+                            <div className="text-[#22C55E] font-semibold">
+                              0 {t('common.tok')}
+                            </div>
                             <div className="text-[#788399]">
-                              ~{macro.estimatedSavedTokens} tok економії
+                              {t('macros.tokSaved', {
+                                tokens: macro.estimatedSavedTokens,
+                              })}
                             </div>
                           </div>
                         </div>
@@ -293,18 +319,26 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                             type="button"
                             onClick={() => toggleCodePreview(macro.id)}
                             className="inline-flex items-center gap-1 h-7 px-2 rounded text-[11px] font-medium text-[#8C96AA] hover:text-[#E6EAF2] hover:bg-[#1A1F29] transition-colors cursor-pointer"
-                            title={isCodeExpanded ? 'Сховати Python-код' : 'Показати Python-код'}
+                            title={
+                              isCodeExpanded
+                                ? t('macros.hideCodeTitle')
+                                : t('macros.showCodeTitle')
+                            }
                           >
                             <Code2 className="w-3.5 h-3.5" />
-                            <span>{isCodeExpanded ? 'Сховати' : 'Код'}</span>
+                            <span>
+                              {isCodeExpanded ? t('common.hide') : t('common.code')}
+                            </span>
                           </button>
 
                           {macro.isBuiltIn ? (
                             <button
                               type="button"
                               onClick={() => onDuplicateMacro(macro)}
-                              title="Дублювати у власні макроси для редагування"
-                              aria-label={`Дублювати макрос ${macro.name}`}
+                              title={t('macros.duplicateTitle')}
+                              aria-label={t('macros.duplicateAria', {
+                                name: macro.name,
+                              })}
                               className="w-7 h-7 rounded flex items-center justify-center text-[#8C96AA] hover:text-[#E6EAF2] hover:bg-[#1A1F29] transition-colors cursor-pointer"
                             >
                               <CopyPlus className="w-3.5 h-3.5" />
@@ -314,8 +348,10 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onEditMacro(macro)}
-                                title="Редагувати макрос"
-                                aria-label={`Редагувати макрос ${macro.name}`}
+                                title={t('macros.editTitle')}
+                                aria-label={t('macros.editAria', {
+                                  name: macro.name,
+                                })}
                                 className="w-7 h-7 rounded flex items-center justify-center text-[#8C96AA] hover:text-[#E6EAF2] hover:bg-[#1A1F29] transition-colors cursor-pointer"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
@@ -323,8 +359,10 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onRequestDeleteMacro(macro)}
-                                title="Видалити макрос"
-                                aria-label={`Видалити макрос ${macro.name}`}
+                                title={t('macros.deleteTitle')}
+                                aria-label={t('macros.deleteAria', {
+                                  name: macro.name,
+                                })}
                                 className="w-7 h-7 rounded flex items-center justify-center text-[#8C96AA] hover:text-[#FCA5A5] hover:bg-[#EF4444]/10 transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -339,8 +377,8 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                           onClick={() => onRunMacro(macro)}
                           title={
                             dryRun
-                              ? 'Запустити у режимі Dry Run (без змін сцени)'
-                              : 'Виконати макрос напряму в Blender (0 токенів LLM)'
+                              ? t('macros.runDryTitle')
+                              : t('macros.runLiveTitle')
                           }
                           className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
                             dryRun
@@ -355,10 +393,10 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                           )}
                           <span>
                             {isRunningThis
-                              ? 'Виконання...'
+                              ? t('macros.runningBtn')
                               : dryRun
-                                ? 'Запустити (Dry Run)'
-                                : 'Запустити'}
+                                ? t('macros.runDryBtn')
+                                : t('macros.runBtn')}
                           </span>
                         </button>
                       </div>
@@ -370,7 +408,7 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
           </div>
         </div>
       ) : (
-        /* Sub-view B — Шпаргалка bl_kit */
+        /* Sub-view B — bl_kit Cheatsheet */
         <div className="flex-1 min-h-0 overflow-y-auto bg-[#11141B] p-4 space-y-3">
           {/* Top Cheatsheet Banner */}
           <div className="rounded-lg bg-[#13161D] border border-[#262C3A] p-3.5">
@@ -379,17 +417,19 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                 <div className="flex items-center gap-2 text-xs">
                   <Sparkles className="w-3.5 h-3.5 text-[#F5792A] shrink-0" />
                   <h2 className="font-semibold text-[#F1F4F9]">
-                    Компактний системний блок bl_kit для LLM
+                    {t('macros.cheatsheetTitle')}
                   </h2>
                   <span className="font-mono tabular-nums text-[11px] text-[#22C55E]">
-                    ~{BL_KIT_CHEATSHEET_TOKENS} tok
+                    ~{BL_KIT_CHEATSHEET_TOKENS} {t('common.tok')}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[#9EA8BC] leading-relaxed">
-                  Додайте цю шпаргалку у системний промпт моделі: замість довгого шаблонного коду{' '}
-                  <code className="font-mono text-[#CBD3E1]">bpy</code> модель викликатиме короткі хелпери{' '}
-                  <code className="font-mono text-[#CBD3E1]">bl_kit</code>, що зменшує вихідні токени на{' '}
-                  <strong className="text-[#E6EAF2] font-medium">60–70%</strong> і захищає від помилок Blender 4.x.
+                  {t('macros.cheatsheetDescPrefix')}{' '}
+                  <code className="font-mono text-[#CBD3E1]">bpy</code>{' '}
+                  {t('macros.cheatsheetDescMid')}{' '}
+                  <code className="font-mono text-[#CBD3E1]">bl_kit</code>,{' '}
+                  <strong className="text-[#E6EAF2] font-medium">60–70%</strong>{' '}
+                  {t('macros.cheatsheetDescSuffix')}
                 </p>
               </div>
 
@@ -399,7 +439,11 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                   onClick={() => setCheatsheetPreviewOpen((prev) => !prev)}
                   className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md bg-[#1A1F29] border border-[#262C3A] text-xs font-medium text-[#CBD3E1] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span>{cheatsheetPreviewOpen ? 'Сховати текст' : 'Переглянути'}</span>
+                  <span>
+                    {cheatsheetPreviewOpen
+                      ? t('macros.hideText')
+                      : t('macros.previewText')}
+                  </span>
                   {cheatsheetPreviewOpen ? (
                     <ChevronUp className="w-3.5 h-3.5" />
                   ) : (
@@ -412,14 +456,16 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                   onClick={() =>
                     onCopyText(
                       BL_KIT_SYSTEM_CHEATSHEET,
-                      'Шпаргалку bl_kit скопійовано',
-                      `~${BL_KIT_CHEATSHEET_TOKENS} tok готові для вставки в системний промпт LLM.`
+                      t('macros.copyCheatsheetToast'),
+                      t('macros.copyCheatsheetToastDesc', {
+                        tokens: BL_KIT_CHEATSHEET_TOKENS,
+                      })
                     )
                   }
                   className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-[#F5792A] text-[#0B0D11] text-xs font-semibold hover:bg-[#FF883E] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5792A]/70"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>Скопіювати шпаргалку для LLM</span>
+                  <span>{t('macros.copyCheatsheet')}</span>
                 </button>
               </div>
             </div>
@@ -429,8 +475,10 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
                 <div className="px-3 py-1.5 border-b border-[#1E2432] flex items-center justify-between text-[11px] text-[#7E899E] font-mono tabular-nums">
                   <span>system_prompt_bl_kit.md</span>
                   <span>
-                    {BL_KIT_SYSTEM_CHEATSHEET.split('\n').length} рядк. ·{' '}
-                    {BL_KIT_SYSTEM_CHEATSHEET.length} симв. · ~{BL_KIT_CHEATSHEET_TOKENS} tok
+                    {BL_KIT_SYSTEM_CHEATSHEET.split('\n').length}{' '}
+                    {t('common.linesShort')} · {BL_KIT_SYSTEM_CHEATSHEET.length}{' '}
+                    {t('common.charsShort')} · ~{BL_KIT_CHEATSHEET_TOKENS}{' '}
+                    {t('common.tok')}
                   </span>
                 </div>
                 <pre className="p-3 font-mono text-[11px] leading-relaxed text-[#DCE2EE] overflow-x-auto max-h-[210px] whitespace-pre-wrap">
@@ -444,47 +492,50 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
           <div className="rounded-lg bg-[#13161D] border border-[#262C3A] overflow-hidden">
             <div className="px-3.5 py-2 border-b border-[#222836] flex items-center justify-between text-xs">
               <span className="font-medium text-[#E6EAF2]">
-                Довідник основних функцій bl_kit
+                {t('macros.referenceTitle')}
               </span>
               <span className="font-mono tabular-nums text-[11px] text-[#7E899E]">
-                {BL_KIT_SIGNATURES.length} хелперів
+                {t('macros.helpersCount', { count: BL_KIT_SIGNATURES.length })}
               </span>
             </div>
 
             <div className="divide-y divide-[#1E2330]">
-              {BL_KIT_SIGNATURES.map((sig) => (
-                <div
-                  key={sig.name}
-                  className="px-3.5 py-2.5 hover:bg-[#161B25] transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <code className="font-mono text-[11.5px] font-medium text-[#7DD3FC] break-all">
-                      {sig.signature}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onCopyText(
-                          sig.example,
-                          `Скопійовано приклад ${sig.name}`,
-                          sig.example
-                        )
-                      }
-                      title={`Скопіювати приклад ${sig.name}`}
-                      aria-label={`Скопіювати приклад ${sig.name}`}
-                      className="p-1 rounded text-[#7E899E] hover:text-white hover:bg-[#232A38] transition-colors shrink-0 cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
+              {BL_KIT_SIGNATURES.map((sig) => {
+                const descKey = BL_KIT_SIG_DESC_KEYS[sig.name];
+                return (
+                  <div
+                    key={sig.name}
+                    className="px-3.5 py-2.5 hover:bg-[#161B25] transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <code className="font-mono text-[11.5px] font-medium text-[#7DD3FC] break-all">
+                        {sig.signature}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCopyText(
+                            sig.example,
+                            t('macros.copyExampleToast', { name: sig.name }),
+                            sig.example
+                          )
+                        }
+                        title={t('macros.copyExampleTitle', { name: sig.name })}
+                        aria-label={t('macros.copyExampleTitle', { name: sig.name })}
+                        className="p-1 rounded text-[#7E899E] hover:text-white hover:bg-[#232A38] transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs text-[#9EA8BC] leading-snug">
+                      {descKey ? t(descKey) : sig.description}
+                    </p>
+                    <div className="mt-1.5 px-2.5 py-1 rounded bg-[#0D1016] border border-[#1E2432] font-mono text-[11px] text-[#E5B567] overflow-x-auto whitespace-nowrap">
+                      {sig.example}
+                    </div>
                   </div>
-                  <p className="mt-1 text-xs text-[#9EA8BC] leading-snug">
-                    {sig.description}
-                  </p>
-                  <div className="mt-1.5 px-2.5 py-1 rounded bg-[#0D1016] border border-[#1E2432] font-mono text-[11px] text-[#E5B567] overflow-x-auto whitespace-nowrap">
-                    {sig.example}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -493,41 +544,43 @@ export const MacrosView: React.FC<MacrosViewProps> = ({
       {/* Bottom Metrics Strip */}
       <footer className="px-4 py-2 bg-[#101319] border-t border-[#262C3A] flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
         <div className="flex items-center gap-2 text-[#9EA8BC] font-mono tabular-nums flex-wrap">
-          <span className="font-sans font-medium text-[#E6EAF2]">Макроси</span>
+          <span className="font-sans font-medium text-[#E6EAF2]">
+            {t('macros.footerLabel')}
+          </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             ·
           </span>
           <span>
-            Усього:{' '}
+            {t('macros.footerTotal')}{' '}
             <strong className="font-medium text-[#E6EAF2]">{macros.length}</strong>
           </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             •
           </span>
           <span>
-            Власних:{' '}
+            {t('macros.footerCustom')}{' '}
             <strong className="font-medium text-[#E6EAF2]">{customCount}</strong>
           </span>
           <span className="text-[#4B5568]" aria-hidden="true">
             •
           </span>
           <span>
-            Зекономлено:{' '}
+            {t('macros.footerSaved')}{' '}
             <strong className="font-medium text-[#22C55E]">
-              ~{totalSavedTokens.toLocaleString('uk-UA')} tok
+              ~{totalSavedTokens.toLocaleString(numberLocale)} {t('common.tok')}
             </strong>
           </span>
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-[#7E899E]">
-          <span>Витрати LLM при запуску: 0 tok</span>
+          <span>{t('macros.footerZeroCost')}</span>
           {dryRun && (
             <>
               <span className="text-[#4B5568]" aria-hidden="true">
                 ·
               </span>
               <span className="font-medium text-[#F59E0B]">
-                Dry Run активний
+                {t('common.dryRunActive')}
               </span>
             </>
           )}
