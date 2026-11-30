@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ContextView } from './components/deck/ContextView';
 import { DeckHeader } from './components/deck/DeckHeader';
+import { HistoryView } from './components/deck/HistoryView';
 import { LiveFeedView } from './components/deck/LiveFeedView';
+import {
+  MacroEditorModal,
+  type MacroFormPayload,
+} from './components/deck/MacroEditorModal';
+import { MacrosView } from './components/deck/MacrosView';
 import { PlaceholderView } from './components/deck/PlaceholderView';
 import { CompactHud } from './components/hud/CompactHud';
 import { ConfirmModal } from './components/ui/ConfirmModal';
@@ -14,20 +21,32 @@ import {
   DEFAULT_WS_BRIDGE_URL,
   WebSocketBridgeAdapter,
 } from './bridge/WebSocketBridgeAdapter';
+import { BUILT_IN_MACROS } from './data/blKitCatalog';
 import { IndexedDBAdapter } from './storage/IndexedDBAdapter';
 import type {
   ActiveExecution,
   BridgeConnectionStatus,
   BridgeEvent,
   BridgeMode,
+  ContextScopeConfig,
+  DeckMacro,
   DeckSettings,
   DeckTab,
   EventFilterType,
+  SceneCheckpoint,
   SceneDigestSummary,
+  SceneSnapshot,
   ToastItem,
   ToastVariant,
+  TokenEstimateStats,
   WindowMode,
 } from './types';
+import {
+  buildSceneDigest,
+  DEFAULT_CONTEXT_SCOPE_CONFIG,
+  estimateTokenStats,
+  filterSceneObjects,
+} from './utils/sceneDigest';
 
 const DEFAULT_SETTINGS: DeckSettings = {
   bridgeMode: 'mock',
@@ -84,6 +103,9 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [windowMode, setWindowMode] = useState<WindowMode>('deck');
   const [settings, setSettings] = useState<DeckSettings>(DEFAULT_SETTINGS);
+  const [contextScope, setContextScope] = useState<ContextScopeConfig>(
+    DEFAULT_CONTEXT_SCOPE_CONFIG
+  );
   const [events, setEvents] = useState<BridgeEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [filter, setFilter] = useState<EventFilterType>('all');
@@ -92,7 +114,23 @@ export default function App() {
   const [sceneDigest, setSceneDigest] = useState<SceneDigestSummary>(() =>
     mockBridgeRef.current!.getSceneDigest()
   );
+  const [sceneSnapshot, setSceneSnapshot] = useState<SceneSnapshot>(() =>
+    mockBridgeRef.current!.getSceneSnapshot()
+  );
+  const [checkpoints, setCheckpoints] = useState<SceneCheckpoint[]>(() =>
+    mockBridgeRef.current!.getCheckpoints()
+  );
+  const [activeCheckpointId, setActiveCheckpointId] = useState<string | null>(() =>
+    mockBridgeRef.current!.getActiveCheckpointId()
+  );
+  const [customMacros, setCustomMacros] = useState<DeckMacro[]>([]);
+  const [macroSavings, setMacroSavings] = useState<number>(0);
+  const [runningMacroId, setRunningMacroId] = useState<string | null>(null);
+  const [macroEditorOpen, setMacroEditorOpen] = useState(false);
+  const [editingMacro, setEditingMacro] = useState<DeckMacro | null>(null);
+  const [deleteMacroTarget, setDeleteMacroTarget] = useState<DeckMacro | null>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [rollbackTarget, setRollbackTarget] = useState<SceneCheckpoint | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
@@ -131,16 +169,47 @@ export default function App() {
       ? mockBridgeRef.current!
       : wsBridgeRef.current!;
 
+  const syncSceneFromBridge = useCallback(
+    (bridge: BridgeAdapter, persistHistory: boolean = false) => {
+      setSceneDigest(bridge.getSceneDigest());
+      setSceneSnapshot(bridge.getSceneSnapshot());
+      const nextCheckpoints = bridge.getCheckpoints();
+      const nextActiveCpId = bridge.getActiveCheckpointId();
+      setCheckpoints(nextCheckpoints);
+      setActiveCheckpointId(nextActiveCpId);
+      if (persistHistory && bridge.mode === 'mock') {
+        void storageRef.current?.saveCheckpointHistory({
+          checkpoints: nextCheckpoints,
+          activeCheckpointId: nextActiveCpId,
+        });
+      }
+    },
+    []
+  );
+
   // Hydrate persisted state from IndexedDB on mount
   useEffect(() => {
     let cancelled = false;
     const storage = storageRef.current!;
+    const mockBridge = mockBridgeRef.current!;
 
     async function hydrate() {
-      const [savedMode, savedSettings, savedEvents] = await Promise.all([
+      const [
+        savedMode,
+        savedSettings,
+        savedEvents,
+        savedScope,
+        savedHistory,
+        savedCustomMacros,
+        savedMacroSavings,
+      ] = await Promise.all([
         storage.getUiMode(),
         storage.getSettings(),
         storage.getEvents(),
+        storage.getContextScopeConfig(),
+        storage.getCheckpointHistory(),
+        storage.getCustomMacros(),
+        storage.getMacroSavings(),
       ]);
 
       if (cancelled) return;
@@ -148,6 +217,27 @@ export default function App() {
       if (savedMode) {
         setWindowMode(savedMode);
       }
+
+      if (savedScope) {
+        setContextScope(savedScope);
+      } else {
+        await storage.saveContextScopeConfig(DEFAULT_CONTEXT_SCOPE_CONFIG);
+      }
+
+      if (savedHistory && savedHistory.checkpoints.length > 0) {
+        mockBridge.hydrateCheckpoints(
+          savedHistory.checkpoints,
+          savedHistory.activeCheckpointId
+        );
+      } else {
+        await storage.saveCheckpointHistory({
+          checkpoints: mockBridge.getCheckpoints(),
+          activeCheckpointId: mockBridge.getActiveCheckpointId(),
+        });
+      }
+
+      setCustomMacros(savedCustomMacros);
+      setMacroSavings(savedMacroSavings);
 
       if (savedSettings && savedSettings.initialized) {
         setSettings(savedSettings);
@@ -164,6 +254,10 @@ export default function App() {
         ]);
       }
 
+      setSceneDigest(mockBridge.getSceneDigest());
+      setSceneSnapshot(mockBridge.getSceneSnapshot());
+      setCheckpoints(mockBridge.getCheckpoints());
+      setActiveCheckpointId(mockBridge.getActiveCheckpointId());
       setHydrated(true);
     }
 
@@ -180,18 +274,18 @@ export default function App() {
     const unsubscribe = activeBridge.onStatusChange((nextStatus, execution) => {
       setBridgeStatus(nextStatus);
       setActiveExecution(execution);
-      setSceneDigest(activeBridge.getSceneDigest());
+      syncSceneFromBridge(activeBridge, false);
     });
 
     void activeBridge.connect().then(() => {
       setBridgeStatus(activeBridge.getStatus());
-      setSceneDigest(activeBridge.getSceneDigest());
+      syncSceneFromBridge(activeBridge, false);
     });
 
     return () => {
       unsubscribe();
     };
-  }, [activeBridge, hydrated]);
+  }, [activeBridge, hydrated, syncSceneFromBridge]);
 
   const updateSettings = useCallback((patch: Partial<DeckSettings>) => {
     setSettings((prev) => {
@@ -199,6 +293,11 @@ export default function App() {
       void storageRef.current?.saveSettings(next);
       return next;
     });
+  }, []);
+
+  const handleContextScopeChange = useCallback((next: ContextScopeConfig) => {
+    setContextScope(next);
+    void storageRef.current?.saveContextScopeConfig(next);
   }, []);
 
   const setAndPersistWindowMode = useCallback((mode: WindowMode) => {
@@ -240,7 +339,11 @@ export default function App() {
           'Локальний сервер Blender MCP не виявлено у пісочниці. Перемкніться на «Mock Міст» для симуляції.'
         );
       } else {
-        pushToast('Активовано «Mock Міст»', 'success', 'Локальна симуляція MCP готова до роботи.');
+        pushToast(
+          'Активовано «Mock Міст»',
+          'success',
+          'Локальна симуляція MCP готова до роботи.'
+        );
       }
     },
     [settings.bridgeMode, updateSettings, pushToast]
@@ -258,18 +361,33 @@ export default function App() {
     );
   }, [settings.dryRun, updateSettings, pushToast]);
 
-  const appendEvent = useCallback((event: BridgeEvent) => {
-    setEvents((prev) => [event, ...prev]);
-    setSelectedEventId(event.id);
-    setSceneDigest(activeBridge.getSceneDigest());
-    void storageRef.current?.saveEvent(event);
-  }, [activeBridge]);
+  const appendEvent = useCallback(
+    (event: BridgeEvent, persistHistory: boolean = false) => {
+      setEvents((prev) => [event, ...prev]);
+      setSelectedEventId(event.id);
+      syncSceneFromBridge(activeBridge, persistHistory);
+      void storageRef.current?.saveEvent(event);
+    },
+    [activeBridge, syncSceneFromBridge]
+  );
+
+  const handleCopyWithToast = useCallback(
+    async (text: string, title: string, description?: string) => {
+      const ok = await copyTextSafe(text);
+      if (ok) {
+        pushToast(title, 'success', description);
+      } else {
+        pushToast('Не вдалося скопіювати у буфер обміну', 'error');
+      }
+    },
+    [pushToast]
+  );
 
   const handleSimulateOk = useCallback(async () => {
     if (activeExecution) return;
     try {
       const event = await activeBridge.simulateStepOk(settings.dryRun);
-      appendEvent(event);
+      appendEvent(event, !settings.dryRun);
       pushToast(
         settings.dryRun ? 'Dry Run завершено (OK)' : 'Крок bl_kit виконано',
         'success',
@@ -288,7 +406,7 @@ export default function App() {
     if (activeExecution) return;
     try {
       const event = await activeBridge.simulateStepError(settings.dryRun);
-      appendEvent(event);
+      appendEvent(event, false);
       pushToast(
         'Зафіксовано помилку Blender API',
         'error',
@@ -303,30 +421,203 @@ export default function App() {
     }
   }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun]);
 
+  const handleRunMacro = useCallback(
+    async (macro: DeckMacro) => {
+      if (activeExecution) return;
+      setRunningMacroId(macro.id);
+      try {
+        const event = await activeBridge.runMacro(macro, settings.dryRun);
+        appendEvent(event, !settings.dryRun);
+        if (!settings.dryRun) {
+          setMacroSavings((prev) => {
+            const next = prev + macro.estimatedSavedTokens;
+            void storageRef.current?.saveMacroSavings(next);
+            return next;
+          });
+        }
+        pushToast(
+          settings.dryRun
+            ? `Dry Run: ${macro.name}`
+            : `Макрос виконано: ${macro.name}`,
+          settings.dryRun ? 'warning' : 'success',
+          settings.dryRun
+            ? '0 tok · перевірка без змін сцени'
+            : `0 tok витрачено · зекономлено ~${macro.estimatedSavedTokens} tok`
+        );
+      } catch (error) {
+        pushToast(
+          'Не вдалося запустити макрос',
+          'error',
+          error instanceof Error ? error.message : 'Міст відключено.'
+        );
+      } finally {
+        setRunningMacroId(null);
+      }
+    },
+    [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun]
+  );
+
+  const handleSaveMacro = useCallback(
+    (payload: MacroFormPayload) => {
+      setCustomMacros((prev) => {
+        let next: DeckMacro[];
+        if (payload.id) {
+          next = prev.map((item) =>
+            item.id === payload.id
+              ? {
+                  ...item,
+                  name: payload.name,
+                  description: payload.description,
+                  category: payload.category,
+                  estimatedSavedTokens: payload.estimatedSavedTokens,
+                  code: payload.code,
+                }
+              : item
+          );
+        } else {
+          const created: DeckMacro = {
+            id: `macro_custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: payload.name,
+            description: payload.description,
+            category: payload.category,
+            estimatedSavedTokens: payload.estimatedSavedTokens,
+            code: payload.code,
+            isBuiltIn: false,
+          };
+          next = [created, ...prev];
+        }
+        void storageRef.current?.saveCustomMacros(next);
+        return next;
+      });
+
+      setMacroEditorOpen(false);
+      setEditingMacro(null);
+      pushToast(
+        payload.id ? 'Макрос оновлено' : 'Створено власний макрос',
+        'success',
+        payload.name
+      );
+    },
+    [pushToast]
+  );
+
+  const handleDuplicateMacro = useCallback(
+    (macro: DeckMacro) => {
+      const cloned: DeckMacro = {
+        ...macro,
+        id: `macro_custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: `${macro.name} (копія)`,
+        isBuiltIn: false,
+      };
+      setCustomMacros((prev) => {
+        const next = [cloned, ...prev];
+        void storageRef.current?.saveCustomMacros(next);
+        return next;
+      });
+      pushToast(
+        'Макрос продубльовано у власні',
+        'info',
+        'Тепер його можна редагувати або видаляти.'
+      );
+    },
+    [pushToast]
+  );
+
+  const handleConfirmDeleteMacro = useCallback(() => {
+    if (!deleteMacroTarget) return;
+    const removed = deleteMacroTarget;
+    setDeleteMacroTarget(null);
+    setCustomMacros((prev) => {
+      const next = prev.filter((item) => item.id !== removed.id);
+      void storageRef.current?.saveCustomMacros(next);
+      return next;
+    });
+    pushToast('Власний макрос видалено', 'info', removed.name);
+  }, [deleteMacroTarget, pushToast]);
+
   const handleUndo = useCallback(async () => {
     if (activeExecution) return;
     try {
       const event = await activeBridge.triggerUndo(settings.dryRun);
-      appendEvent(event);
+      appendEvent(event, !settings.dryRun);
       pushToast(
         settings.dryRun ? 'Dry Run: перевірка AI Undo' : 'AI Undo виконано',
         settings.dryRun ? 'warning' : 'success',
         event.summary
       );
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Міст відключено.';
       pushToast(
-        'Не вдалося виконати AI Undo',
-        'error',
-        error instanceof Error ? error.message : 'Міст відключено.'
+        message.includes('найперша ревізія')
+          ? 'Досягнуто початку історії'
+          : 'Не вдалося виконати AI Undo',
+        message.includes('найперша ревізія') ? 'info' : 'error',
+        message
       );
     }
   }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun]);
+
+  const handleCreateManualCheckpoint = useCallback(
+    async (title: string) => {
+      if (activeExecution) return;
+      try {
+        const checkpoint = await activeBridge.createManualCheckpoint(title);
+        syncSceneFromBridge(activeBridge, true);
+        pushToast(
+          `Створено чекпойнт #${checkpoint.revision}`,
+          'success',
+          `${checkpoint.title} · ${checkpoint.objectsSnapshot.length} обʼєкт.`
+        );
+      } catch (error) {
+        pushToast(
+          'Не вдалося створити чекпойнт',
+          'error',
+          error instanceof Error ? error.message : 'Міст відключено.'
+        );
+      }
+    },
+    [activeBridge, activeExecution, pushToast, syncSceneFromBridge]
+  );
+
+  const handleConfirmRollback = useCallback(async () => {
+    if (!rollbackTarget || activeExecution) return;
+    const target = rollbackTarget;
+    setRollbackTarget(null);
+    try {
+      const { event } = await activeBridge.rollbackToCheckpoint(
+        target.id,
+        settings.dryRun
+      );
+      appendEvent(event, !settings.dryRun);
+      pushToast(
+        settings.dryRun
+          ? `Dry Run: перевірено відкат до #${target.revision}`
+          : `Сцену відкочено до ревізії #${target.revision}`,
+        settings.dryRun ? 'warning' : 'success',
+        `${target.title} · ${target.objectsSnapshot.length} обʼєкт.`
+      );
+    } catch (error) {
+      pushToast(
+        'Не вдалося виконати відкат',
+        'error',
+        error instanceof Error ? error.message : 'Помилка відкату ревізії.'
+      );
+    }
+  }, [
+    activeBridge,
+    activeExecution,
+    appendEvent,
+    pushToast,
+    rollbackTarget,
+    settings.dryRun,
+  ]);
 
   const handleCapturePreview = useCallback(async () => {
     if (activeExecution) return;
     try {
       const event = await activeBridge.capturePreview2x2(settings.dryRun);
-      appendEvent(event);
+      appendEvent(event, false);
       updateSettings({ previewExpanded: true });
       pushToast(
         '2×2 Превʼю захоплено',
@@ -340,7 +631,75 @@ export default function App() {
         error instanceof Error ? error.message : 'Міст відключено.'
       );
     }
-  }, [activeBridge, activeExecution, appendEvent, pushToast, settings.dryRun, updateSettings]);
+  }, [
+    activeBridge,
+    activeExecution,
+    appendEvent,
+    pushToast,
+    settings.dryRun,
+    updateSettings,
+  ]);
+
+  const handleRefreshScene = useCallback(() => {
+    syncSceneFromBridge(activeBridge, false);
+    const snap = activeBridge.getSceneSnapshot();
+    pushToast(
+      'Сцену синхронізовано',
+      'info',
+      `${snap.objects.length} обʼєктів · ревізія #${snap.revision}`
+    );
+  }, [activeBridge, pushToast, syncSceneFromBridge]);
+
+  const handleToggleViewportSelection = useCallback(
+    (objectId: string) => {
+      const nextSnap = activeBridge.toggleObjectViewportSelection(objectId);
+      setSceneSnapshot(nextSnap);
+    },
+    [activeBridge]
+  );
+
+  const handleApplyContextScope = useCallback(
+    async (
+      config: ContextScopeConfig,
+      digestText: string,
+      tokenStats: TokenEstimateStats
+    ) => {
+      if (activeExecution) return;
+      try {
+        const event = await activeBridge.applyContextScope(
+          config,
+          digestText,
+          tokenStats,
+          settings.dryRun
+        );
+        appendEvent(event, false);
+        if (!settings.dryRun) {
+          updateSettings({ activeDigestTokens: tokenStats.digestTokens });
+        }
+        pushToast(
+          settings.dryRun
+            ? 'Dry Run: Scope перевірено'
+            : 'Scope передано у Міст',
+          settings.dryRun ? 'warning' : 'success',
+          `~${tokenStats.digestTokens} tok (економія −${tokenStats.savingsPercent}%)`
+        );
+      } catch (error) {
+        pushToast(
+          'Не вдалося передати Scope',
+          'error',
+          error instanceof Error ? error.message : 'Міст відключено.'
+        );
+      }
+    },
+    [
+      activeBridge,
+      activeExecution,
+      appendEvent,
+      pushToast,
+      settings.dryRun,
+      updateSettings,
+    ]
+  );
 
   const handleConfirmClearLogs = useCallback(async () => {
     setClearModalOpen(false);
@@ -350,20 +709,8 @@ export default function App() {
     pushToast('Журнал потоку очищено', 'info');
   }, [pushToast]);
 
-  const handleCopyCode = useCallback(
-    async (event: BridgeEvent) => {
-      const ok = await copyTextSafe(event.code);
-      if (ok) {
-        pushToast('Python-код скопійовано', 'success', `${event.tool} · ${event.timestamp}`);
-      } else {
-        pushToast('Не вдалося скопіювати код', 'error');
-      }
-    },
-    [pushToast]
-  );
-
   const handleCopyErrorForAi = useCallback(
-    async (event: BridgeEvent) => {
+    (event: BridgeEvent) => {
       const payload = [
         `[Blender AI Deck · Контекст помилки]`,
         `Інструмент: ${event.tool}${event.dryRun ? ' (Dry Run)' : ''}`,
@@ -381,18 +728,13 @@ export default function App() {
         '```',
       ].join('\n');
 
-      const ok = await copyTextSafe(payload);
-      if (ok) {
-        pushToast(
-          'Помилку скопійовано для AI',
-          'success',
-          'Компактний контекст і трейсбек готові до вставки у чат LLM.'
-        );
-      } else {
-        pushToast('Не вдалося скопіювати помилку', 'error');
-      }
+      void handleCopyWithToast(
+        payload,
+        'Помилку скопійовано для AI',
+        'Компактний контекст і трейсбек готові до вставки у чат LLM.'
+      );
     },
-    [pushToast, sceneDigest.blenderVersion]
+    [handleCopyWithToast, sceneDigest.blenderVersion]
   );
 
   // Global keyboard shortcuts strictly via physical e.code (works on UA and EN layouts)
@@ -426,10 +768,29 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleUndo, togglePin, toggleWindowMode]);
 
-  const totalTokens = useMemo(
-    () => events.reduce((acc, item) => acc + item.tokensDelta, 0),
-    [events]
+  const allMacros = useMemo(
+    () => [...customMacros, ...BUILT_IN_MACROS],
+    [customMacros]
   );
+
+  const computedDefaultDigestTokens = useMemo(() => {
+    const filtered = filterSceneObjects(
+      sceneSnapshot.collections,
+      sceneSnapshot.objects,
+      contextScope
+    );
+    const digest = buildSceneDigest(
+      sceneSnapshot.collections,
+      filtered,
+      contextScope
+    );
+    return estimateTokenStats(digest, filtered).digestTokens;
+  }, [sceneSnapshot.collections, sceneSnapshot.objects, contextScope]);
+
+  const hudTokens =
+    settings.activeDigestTokens ??
+    sceneDigest.activeDigestTokens ??
+    computedDefaultDigestTokens;
 
   const isBusy = activeExecution !== null;
 
@@ -442,14 +803,13 @@ export default function App() {
         backgroundSize: '24px 24px',
       }}
     >
-      {/* Floating desktop utility window container */}
       <main className="w-full flex flex-col items-center justify-center">
         {windowMode === 'hud' ? (
           <CompactHud
             status={bridgeStatus}
             activeExecution={activeExecution}
             lastEvent={events[0] ?? null}
-            totalTokens={totalTokens}
+            totalTokens={hudTokens}
             alwaysOnTop={settings.alwaysOnTop}
             dryRun={settings.dryRun}
             isBusy={isBusy}
@@ -483,6 +843,7 @@ export default function App() {
                 activeExecution={activeExecution}
                 dryRun={settings.dryRun}
                 sceneDigest={sceneDigest}
+                currentSceneObjects={sceneSnapshot.objects}
                 previewExpanded={settings.previewExpanded}
                 onSelectEvent={setSelectedEventId}
                 onFilterChange={setFilter}
@@ -493,8 +854,67 @@ export default function App() {
                 onTogglePreviewExpanded={() =>
                   updateSettings({ previewExpanded: !settings.previewExpanded })
                 }
-                onCopyCode={(evt) => void handleCopyCode(evt)}
-                onCopyErrorForAi={(evt) => void handleCopyErrorForAi(evt)}
+                onCopyCode={(evt) =>
+                  void handleCopyWithToast(
+                    evt.code,
+                    'Python-код скопійовано',
+                    `${evt.tool} · ${evt.timestamp}`
+                  )
+                }
+                onCopyErrorForAi={handleCopyErrorForAi}
+              />
+            ) : settings.activeTab === 'context' ? (
+              <ContextView
+                snapshot={sceneSnapshot}
+                config={contextScope}
+                dryRun={settings.dryRun}
+                isBusy={isBusy}
+                onChangeConfig={handleContextScopeChange}
+                onRefreshScene={handleRefreshScene}
+                onToggleViewportSelection={handleToggleViewportSelection}
+                onCopyDigest={(text) =>
+                  void handleCopyWithToast(
+                    text,
+                    'Scene Digest скопійовано',
+                    'Компактний контекст сцени готовий до вставки у промпт LLM.'
+                  )
+                }
+                onApplyScope={(cfg, digest, stats) =>
+                  void handleApplyContextScope(cfg, digest, stats)
+                }
+              />
+            ) : settings.activeTab === 'history' ? (
+              <HistoryView
+                checkpoints={checkpoints}
+                activeCheckpointId={activeCheckpointId}
+                dryRun={settings.dryRun}
+                isBusy={isBusy}
+                onCreateManualCheckpoint={(title) =>
+                  void handleCreateManualCheckpoint(title)
+                }
+                onRequestRollback={(cp) => setRollbackTarget(cp)}
+              />
+            ) : settings.activeTab === 'macros' ? (
+              <MacrosView
+                macros={allMacros}
+                totalSavedTokens={macroSavings}
+                runningMacroId={runningMacroId}
+                dryRun={settings.dryRun}
+                isBusy={isBusy}
+                onRunMacro={(macro) => void handleRunMacro(macro)}
+                onOpenNewMacro={() => {
+                  setEditingMacro(null);
+                  setMacroEditorOpen(true);
+                }}
+                onEditMacro={(macro) => {
+                  setEditingMacro(macro);
+                  setMacroEditorOpen(true);
+                }}
+                onDuplicateMacro={handleDuplicateMacro}
+                onRequestDeleteMacro={(macro) => setDeleteMacroTarget(macro)}
+                onCopyText={(text, title, desc) =>
+                  void handleCopyWithToast(text, title, desc)
+                }
               />
             ) : (
               <PlaceholderView tab={settings.activeTab} />
@@ -502,7 +922,6 @@ export default function App() {
           </section>
         )}
 
-        {/* Quiet keyboard shortcut reference below the floating utility */}
         <div
           aria-label="Гарячі клавіші"
           className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#6E788C]"
@@ -528,6 +947,53 @@ export default function App() {
         confirmLabel="Очистити лог"
         onConfirm={() => void handleConfirmClearLogs()}
         onCancel={() => setClearModalOpen(false)}
+      />
+
+      <ConfirmModal
+        isOpen={rollbackTarget !== null}
+        title={
+          rollbackTarget
+            ? `Відкотити сцену до ревізії #${rollbackTarget.revision}?`
+            : ''
+        }
+        description={
+          rollbackTarget
+            ? settings.dryRun
+              ? `Увімкнено Dry Run: буде перевірено план відкату до «${rollbackTarget.title}» (${rollbackTarget.objectsSnapshot.length} обʼєкт.) без змін поточної сцени.`
+              : `Поточна сцена буде відновлена до знімка «${rollbackTarget.title}» (${rollbackTarget.objectsSnapshot.length} обʼєкт.). Усі вкладки («Контекст», «Потік», HUD) синхронізуються автоматично.`
+            : ''
+        }
+        confirmLabel={
+          rollbackTarget
+            ? `Відкотити до #${rollbackTarget.revision}`
+            : 'Відкотити'
+        }
+        danger={false}
+        onConfirm={() => void handleConfirmRollback()}
+        onCancel={() => setRollbackTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={deleteMacroTarget !== null}
+        title="Видалити власний макрос?"
+        description={
+          deleteMacroTarget
+            ? `Макрос «${deleteMacroTarget.name}» буде остаточно видалено з локального сховища IndexedDB.`
+            : ''
+        }
+        confirmLabel="Видалити"
+        onConfirm={handleConfirmDeleteMacro}
+        onCancel={() => setDeleteMacroTarget(null)}
+      />
+
+      <MacroEditorModal
+        isOpen={macroEditorOpen}
+        initialMacro={editingMacro}
+        onSave={handleSaveMacro}
+        onCancel={() => {
+          setMacroEditorOpen(false);
+          setEditingMacro(null);
+        }}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

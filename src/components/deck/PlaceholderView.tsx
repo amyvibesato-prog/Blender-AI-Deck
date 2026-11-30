@@ -1,9 +1,9 @@
 import React from 'react';
-import { History, Layers, Network, Terminal } from 'lucide-react';
+import { Network } from 'lucide-react';
 import type { DeckTab } from '../../types';
 
 interface PlaceholderViewProps {
-  tab: Exclude<DeckTab, 'feed'>;
+  tab: Exclude<DeckTab, 'feed' | 'context' | 'history' | 'macros'>;
 }
 
 interface StageSpec {
@@ -14,43 +14,10 @@ interface StageSpec {
   plannedItems: string[];
 }
 
-const STAGE_SPECS: Record<Exclude<DeckTab, 'feed'>, StageSpec> = {
-  context: {
-    stageLabel: 'Етап 2',
-    title: 'Контекст сцени',
-    summary:
-      'Компактний зріз активної сцени Blender для швидкої передачі в LLM без зайвих токенів.',
-    icon: <Layers className="w-5 h-5 text-[#F5792A]" />,
-    plannedItems: [
-      'Дерево обʼєктів і колекцій із габаритами (bounding boxes) та активними матеріалами.',
-      'Калькулятор токенів дайджесту та швидке копіювання контексту для промпту.',
-      'Вибіркові фільтри: лише виділені обʼєкти, камери або джерела світла.',
-    ],
-  },
-  history: {
-    stageLabel: 'Етап 3',
-    title: 'Історія та контрольні точки',
-    summary:
-      'Часова шкала кроків AI із безпечним відкатом і порівнянням змін у сцені.',
-    icon: <History className="w-5 h-5 text-[#F5792A]" />,
-    plannedItems: [
-      'Іменовані знімки (checkpoints) перед кожним пакетом змін від LLM.',
-      'Вибірковий відкат до будь-якої ревізії сцени та повторне виконання кроку.',
-      'Перегляд дифу: які обʼєкти та модифікатори було додано чи змінено.',
-    ],
-  },
-  macros: {
-    stageLabel: 'Етап 4',
-    title: 'Макроси та шаблони bl_kit',
-    summary:
-      'Бібліотека перевірених одно-клікових Python-дій для типових операцій у Blender.',
-    icon: <Terminal className="w-5 h-5 text-[#F5792A]" />,
-    plannedItems: [
-      'Швидкі пресети: 3-точкове світло, чисті фаски Bevel, базові PBR-матеріали.',
-      'Збереження вдалих кроків із «Потоку» у власну локальну бібліотеку макросів.',
-      'Параметризація та запуск із підтримкою режиму Dry Run.',
-    ],
-  },
+const STAGE_SPECS: Record<
+  Exclude<DeckTab, 'feed' | 'context' | 'history' | 'macros'>,
+  StageSpec
+> = {
   bridge: {
     stageLabel: 'Етап 5',
     title: 'Міст MCP та WebSocket',

@@ -116,7 +116,7 @@ export const CompactHud: React.FC<CompactHudProps> = ({
 
         <span
           className="font-mono tabular-nums text-[11px] text-[#9EA8BC] bg-[#1A1F29] border border-[#262C3A] rounded-md px-2 py-0.5 whitespace-nowrap shrink-0"
-          title="Орієнтовні витрати токенів за сесію"
+          title="Активний бюджет токенів Scene Digest (оновлюється при передачі Scope у Міст)"
         >
           ~{totalTokens.toLocaleString('uk-UA')} tok
         </span>

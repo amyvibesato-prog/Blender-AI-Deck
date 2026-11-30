@@ -1,8 +1,12 @@
 import type {
-  ActiveExecution,
   BridgeConnectionStatus,
   BridgeEvent,
+  ContextScopeConfig,
+  DeckMacro,
+  SceneCheckpoint,
   SceneDigestSummary,
+  SceneSnapshot,
+  TokenEstimateStats,
 } from '../types';
 import type { BridgeAdapter, BridgeStatusListener } from './BridgeAdapter';
 
@@ -61,6 +65,35 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
     return { ...this.digest };
   }
 
+  getSceneSnapshot(): SceneSnapshot {
+    return {
+      collections: [],
+      objects: [],
+      revision: 0,
+      blenderVersion: this.digest.blenderVersion,
+      capturedAt: this.digest.lastUpdated,
+    };
+  }
+
+  getCheckpoints(): SceneCheckpoint[] {
+    return [];
+  }
+
+  getActiveCheckpointId(): string | null {
+    return null;
+  }
+
+  hydrateCheckpoints(
+    _checkpoints: SceneCheckpoint[],
+    _activeCheckpointId: string | null
+  ): void {
+    // No-op in disconnected WebSocket stub
+  }
+
+  toggleObjectViewportSelection(_objectId: string): SceneSnapshot {
+    return this.getSceneSnapshot();
+  }
+
   onStatusChange(listener: BridgeStatusListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -76,11 +109,35 @@ export class WebSocketBridgeAdapter implements BridgeAdapter {
     );
   }
 
+  async createManualCheckpoint(_title: string): Promise<SceneCheckpoint> {
+    return this.rejectOffline();
+  }
+
+  async rollbackToCheckpoint(
+    _checkpointId: string,
+    _dryRun?: boolean
+  ): Promise<{ event: BridgeEvent; checkpoint: SceneCheckpoint }> {
+    return this.rejectOffline();
+  }
+
+  async applyContextScope(
+    _config: ContextScopeConfig,
+    _digestText: string,
+    _tokenStats: TokenEstimateStats,
+    _dryRun: boolean
+  ): Promise<BridgeEvent> {
+    return this.rejectOffline();
+  }
+
   async simulateStepOk(_dryRun: boolean): Promise<BridgeEvent> {
     return this.rejectOffline();
   }
 
   async simulateStepError(_dryRun: boolean): Promise<BridgeEvent> {
+    return this.rejectOffline();
+  }
+
+  async runMacro(_macro: DeckMacro, _dryRun: boolean): Promise<BridgeEvent> {
     return this.rejectOffline();
   }
 

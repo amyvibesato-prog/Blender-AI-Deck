@@ -1,4 +1,11 @@
-import type { BridgeEvent, DeckSettings, WindowMode } from '../types';
+import type {
+  BridgeEvent,
+  CheckpointHistoryState,
+  ContextScopeConfig,
+  DeckMacro,
+  DeckSettings,
+  WindowMode,
+} from '../types';
 import type { StorageAdapter } from './StorageAdapter';
 
 const DB_NAME = 'blender_ai_deck_v1';
@@ -145,5 +152,39 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async saveSettings(settings: DeckSettings): Promise<void> {
     await this.setKv<DeckSettings>('settings', settings);
+  }
+
+  async getContextScopeConfig(): Promise<ContextScopeConfig | null> {
+    return this.getKv<ContextScopeConfig>('contextScopeConfig');
+  }
+
+  async saveContextScopeConfig(config: ContextScopeConfig): Promise<void> {
+    await this.setKv<ContextScopeConfig>('contextScopeConfig', config);
+  }
+
+  async getCheckpointHistory(): Promise<CheckpointHistoryState | null> {
+    return this.getKv<CheckpointHistoryState>('checkpointHistory');
+  }
+
+  async saveCheckpointHistory(state: CheckpointHistoryState): Promise<void> {
+    await this.setKv<CheckpointHistoryState>('checkpointHistory', state);
+  }
+
+  async getCustomMacros(): Promise<DeckMacro[]> {
+    const saved = await this.getKv<DeckMacro[]>('customMacros');
+    return Array.isArray(saved) ? saved : [];
+  }
+
+  async saveCustomMacros(macros: DeckMacro[]): Promise<void> {
+    await this.setKv<DeckMacro[]>('customMacros', macros);
+  }
+
+  async getMacroSavings(): Promise<number> {
+    const saved = await this.getKv<number>('macroSavingsTokens');
+    return typeof saved === 'number' && Number.isFinite(saved) ? saved : 0;
+  }
+
+  async saveMacroSavings(totalSavedTokens: number): Promise<void> {
+    await this.setKv<number>('macroSavingsTokens', totalSavedTokens);
   }
 }

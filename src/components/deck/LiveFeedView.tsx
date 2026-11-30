@@ -18,8 +18,10 @@ import type {
   EventFilterType,
   PreviewSceneSnapshot,
   SceneDigestSummary,
+  SceneObject,
 } from '../../types';
 import { CustomSelect, type CustomSelectOption } from '../ui/CustomSelect';
+import { PreviewGrid2x2 } from './PreviewGrid2x2';
 
 interface LiveFeedViewProps {
   events: BridgeEvent[];
@@ -28,6 +30,7 @@ interface LiveFeedViewProps {
   activeExecution: ActiveExecution | null;
   dryRun: boolean;
   sceneDigest: SceneDigestSummary;
+  currentSceneObjects: SceneObject[];
   previewExpanded: boolean;
   onSelectEvent: (id: string) => void;
   onFilterChange: (filter: EventFilterType) => void;
@@ -133,93 +136,6 @@ function renderHighlightedPythonLine(line: string): React.ReactNode {
   return parts.length > 0 ? parts : ' ';
 }
 
-const QuadPreviewSvg: React.FC<{ snapshot: PreviewSceneSnapshot }> = ({
-  snapshot,
-}) => {
-  const accentStroke =
-    snapshot.variant === 'lighting'
-      ? '#F59E0B'
-      : snapshot.variant === 'bevel'
-        ? '#F5792A'
-        : '#7DD3FC';
-
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      {/* Quadrant 1: Perspective Solid */}
-      <div className="rounded-md bg-[#161A23] border border-[#262C3A] p-1.5">
-        <div className="flex items-center justify-between text-[10px] text-[#7E899E] mb-1">
-          <span>Перспектива</span>
-          <span className="font-mono text-[#64748B]">SOLID</span>
-        </div>
-        <svg viewBox="0 0 120 74" className="w-full h-[64px] block rounded bg-[#101319]">
-          <path d="M10 56 L60 40 L110 56 L60 70 Z" fill="none" stroke="#232A38" strokeWidth="1" />
-          {/* Desk top isometric */}
-          <polygon points="60,20 96,33 60,46 24,33" fill="#464E5E" stroke="#9AA5B8" strokeWidth="1" />
-          <polygon points="24,33 60,46 60,51 24,38" fill="#323947" stroke="#7A8599" strokeWidth="0.9" />
-          <polygon points="96,33 60,46 60,51 96,38" fill="#272D38" stroke="#7A8599" strokeWidth="0.9" />
-          {/* Legs */}
-          <line x1="30" y1="40" x2="30" y2="62" stroke="#8C96AA" strokeWidth="1.4" />
-          <line x1="90" y1="40" x2="90" y2="62" stroke="#8C96AA" strokeWidth="1.4" />
-          <line x1="60" y1="51" x2="60" y2="66" stroke="#64748B" strokeWidth="1.2" />
-          {/* Highlight cue */}
-          <polygon points="60,20 96,33 60,46 24,33" fill="none" stroke={accentStroke} strokeWidth="0.8" strokeDasharray="3 2" />
-        </svg>
-      </div>
-
-      {/* Quadrant 2: Top Orthographic Wireframe */}
-      <div className="rounded-md bg-[#161A23] border border-[#262C3A] p-1.5">
-        <div className="flex items-center justify-between text-[10px] text-[#7E899E] mb-1">
-          <span>Зверху</span>
-          <span className="font-mono text-[#64748B]">WIRE</span>
-        </div>
-        <svg viewBox="0 0 120 74" className="w-full h-[64px] block rounded bg-[#101319]">
-          <line x1="0" y1="37" x2="120" y2="37" stroke="#22C55E" strokeOpacity="0.3" strokeWidth="1" />
-          <line x1="60" y1="0" x2="60" y2="74" stroke="#EF4444" strokeOpacity="0.3" strokeWidth="1" />
-          <rect x="24" y="18" width="72" height="38" rx="2" fill="none" stroke="#9AA5B8" strokeWidth="1.1" />
-          <rect x="28" y="22" width="64" height="30" fill="none" stroke={accentStroke} strokeWidth="0.8" strokeDasharray="2 2" />
-          <line x1="60" y1="18" x2="60" y2="56" stroke="#364055" strokeWidth="0.8" />
-          <line x1="24" y1="37" x2="96" y2="37" stroke="#364055" strokeWidth="0.8" />
-        </svg>
-      </div>
-
-      {/* Quadrant 3: Front Orthographic */}
-      <div className="rounded-md bg-[#161A23] border border-[#262C3A] p-1.5">
-        <div className="flex items-center justify-between text-[10px] text-[#7E899E] mb-1">
-          <span>Спереду</span>
-          <span className="font-mono text-[#64748B]">ORTHO</span>
-        </div>
-        <svg viewBox="0 0 120 74" className="w-full h-[64px] block rounded bg-[#101319]">
-          <line x1="8" y1="62" x2="112" y2="62" stroke="#EF4444" strokeOpacity="0.35" strokeWidth="1" />
-          <rect x="22" y="24" width="76" height="6" fill="#3C4454" stroke="#9AA5B8" strokeWidth="1" />
-          <rect x="27" y="30" width="4" height="32" fill="#2A3140" stroke="#7A8599" strokeWidth="0.9" />
-          <rect x="89" y="30" width="4" height="32" fill="#2A3140" stroke="#7A8599" strokeWidth="0.9" />
-          {snapshot.variant === 'lighting' && (
-            <>
-              <circle cx="28" cy="12" r="3" fill="#F59E0B" />
-              <line x1="30" y1="14" x2="56" y2="24" stroke="#F59E0B" strokeOpacity="0.5" strokeDasharray="2 2" />
-            </>
-          )}
-        </svg>
-      </div>
-
-      {/* Quadrant 4: Right Orthographic */}
-      <div className="rounded-md bg-[#161A23] border border-[#262C3A] p-1.5">
-        <div className="flex items-center justify-between text-[10px] text-[#7E899E] mb-1">
-          <span>Справа</span>
-          <span className="font-mono text-[#64748B]">ORTHO</span>
-        </div>
-        <svg viewBox="0 0 120 74" className="w-full h-[64px] block rounded bg-[#101319]">
-          <line x1="8" y1="62" x2="112" y2="62" stroke="#22C55E" strokeOpacity="0.35" strokeWidth="1" />
-          <rect x="34" y="24" width="52" height="6" fill="#3C4454" stroke="#9AA5B8" strokeWidth="1" />
-          <rect x="39" y="30" width="4" height="32" fill="#2A3140" stroke="#7A8599" strokeWidth="0.9" />
-          <rect x="77" y="30" width="4" height="32" fill="#2A3140" stroke="#7A8599" strokeWidth="0.9" />
-          <rect x="48" y="12" width="24" height="10" rx="1" fill="none" stroke={accentStroke} strokeWidth="0.9" />
-        </svg>
-      </div>
-    </div>
-  );
-};
-
 export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   events,
   selectedEventId,
@@ -227,6 +143,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   activeExecution,
   dryRun,
   sceneDigest,
+  currentSceneObjects,
   previewExpanded,
   onSelectEvent,
   onFilterChange,
@@ -597,9 +514,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 </div>
 
                 {previewExpanded && (
-                  <div className="px-4 pb-2.5 pt-1">
+                  <div className="px-4 pb-2.5 pt-1 max-h-[210px] overflow-y-auto">
                     {latestPreviewSnapshot ? (
-                      <QuadPreviewSvg snapshot={latestPreviewSnapshot} />
+                      <PreviewGrid2x2
+                        objects={
+                          latestPreviewSnapshot.objectsSnapshot ??
+                          currentSceneObjects
+                        }
+                        compact
+                      />
                     ) : (
                       <div className="rounded-md bg-[#101319] border border-[#222836] px-3 py-2 text-[11px] text-[#7E899E]">
                         Превʼю ще не захоплено. Натисніть «Оновити 2×2», щоб зняти 4 ракурси сцени.

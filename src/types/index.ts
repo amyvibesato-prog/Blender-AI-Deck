@@ -6,11 +6,83 @@ export type BridgeMode = 'mock' | 'websocket';
 
 export type BridgeConnectionStatus = 'idle' | 'running' | 'error' | 'disconnected';
 
-export type BridgeToolName = 'run_kit' | 'get_digest' | 'preview_2x2' | 'rollback';
+export type BridgeToolName =
+  | 'run_kit'
+  | 'run_macro'
+  | 'get_digest'
+  | 'set_scope'
+  | 'preview_2x2'
+  | 'rollback'
+  | 'checkpoint';
 
 export type BridgeEventStatus = 'ok' | 'error';
 
 export type EventFilterType = 'all' | 'ok' | 'error' | 'dry_run';
+
+export type SceneObjectType = 'MESH' | 'LIGHT' | 'CAMERA' | 'EMPTY';
+
+export interface SceneCollection {
+  id: string;
+  name: string;
+  colorTag: 'amber' | 'sky' | 'emerald' | 'violet';
+}
+
+export interface SceneObject {
+  id: string;
+  name: string;
+  collectionId: string;
+  type: SceneObjectType;
+  location: [number, number, number];
+  rotation: [number, number, number];
+  dimensions: [number, number, number];
+  material?: string;
+  energy?: number;
+  selectedInViewport: boolean;
+}
+
+export interface SceneSnapshot {
+  collections: SceneCollection[];
+  objects: SceneObject[];
+  revision: number;
+  blenderVersion: string;
+  capturedAt: string;
+}
+
+export type CheckpointSource = 'auto' | 'manual' | 'rollback';
+
+export interface SceneCheckpoint {
+  id: string;
+  revision: number;
+  timestamp: string;
+  title: string;
+  source: CheckpointSource;
+  objectsSnapshot: SceneObject[];
+  deltaSummary: string;
+}
+
+export interface CheckpointHistoryState {
+  checkpoints: SceneCheckpoint[];
+  activeCheckpointId: string | null;
+}
+
+export type ContextScopeMode = 'all' | 'collections' | 'selected';
+
+export interface ContextScopeConfig {
+  mode: ContextScopeMode;
+  enabledCollectionIds: string[];
+  excludedObjectIds: string[];
+  includeMaterials: boolean;
+  includeDimensions: boolean;
+  includeRotation: boolean;
+}
+
+export interface TokenEstimateStats {
+  digestTokens: number;
+  rawJsonTokens: number;
+  savingsPercent: number;
+  digestChars: number;
+  digestLines: number;
+}
 
 export interface PreviewSceneSnapshot {
   label: string;
@@ -19,6 +91,7 @@ export interface PreviewSceneSnapshot {
   renderEngine: 'EEVEE_NEXT' | 'CYCLES';
   capturedAt: string;
   variant: 'desk' | 'lighting' | 'bevel' | 'wireframe';
+  objectsSnapshot?: SceneObject[];
 }
 
 export interface BridgeEvent {
@@ -43,6 +116,7 @@ export interface SceneDigestSummary {
   activeObject: string;
   blenderVersion: string;
   lastUpdated: string;
+  activeDigestTokens?: number;
 }
 
 export interface DeckSettings {
@@ -53,6 +127,7 @@ export interface DeckSettings {
   activeTab: DeckTab;
   previewExpanded: boolean;
   initialized: boolean;
+  activeDigestTokens?: number;
 }
 
 export interface ActiveExecution {
@@ -69,4 +144,23 @@ export interface ToastItem {
   title: string;
   description?: string;
   variant: ToastVariant;
+}
+
+export type MacroCategory = 'lighting' | 'geometry' | 'scene' | 'render' | 'custom';
+
+export interface DeckMacro {
+  id: string;
+  name: string;
+  description: string;
+  category: MacroCategory;
+  code: string;
+  isBuiltIn: boolean;
+  estimatedSavedTokens: number;
+}
+
+export interface BlKitSignature {
+  name: string;
+  signature: string;
+  description: string;
+  example: string;
 }
