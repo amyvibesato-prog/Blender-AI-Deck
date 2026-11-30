@@ -1158,6 +1158,35 @@ export default function App() {
     computedDefaultDigestTokens;
 
   const isBusy = activeExecution !== null;
+  const isDesktop =
+    typeof window !== 'undefined' &&
+    Boolean(window.blenderDeckDesktop?.isDesktopApp);
+
+  const shortcutStrip = (
+    <div
+      aria-label={t('shortcuts.ariaLabel')}
+      className={
+        isDesktop
+          ? 'shrink-0 border-t border-[#1E2432] bg-[#0E1117] px-3 py-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 text-[10.5px] text-[#6E788C] whitespace-nowrap'
+          : 'fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#6E788C] whitespace-nowrap'
+      }
+    >
+      <span>
+        <kbd className="font-mono text-[#9EA8BC]">Alt+H</kbd>{' '}
+        {t('shortcuts.hudPanel')}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>
+        <kbd className="font-mono text-[#9EA8BC]">Alt+P</kbd>{' '}
+        {t('shortcuts.alwaysOnTop')}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>
+        <kbd className="font-mono text-[#9EA8BC]">Alt+Z</kbd>{' '}
+        {t('shortcuts.aiUndo')}
+      </span>
+    </div>
+  );
 
   return (
     <I18nProvider locale={locale} onChangeLocale={handleLocaleChange}>
@@ -1360,30 +1389,13 @@ export default function App() {
                   }
                 />
               )}
+                  {isDesktop && shortcutStrip}
                 </>
               )
             }
           </FloatingWindow>
 
-          <div
-            aria-label={t('shortcuts.ariaLabel')}
-            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#6E788C] whitespace-nowrap"
-          >
-            <span>
-              <kbd className="font-mono text-[#9EA8BC]">Alt+H</kbd>{' '}
-              {t('shortcuts.hudPanel')}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <kbd className="font-mono text-[#9EA8BC]">Alt+P</kbd>{' '}
-              {t('shortcuts.alwaysOnTop')}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <kbd className="font-mono text-[#9EA8BC]">Alt+Z</kbd>{' '}
-              {t('shortcuts.aiUndo')}
-            </span>
-          </div>
+          {!isDesktop && shortcutStrip}
         </main>
 
         <ConfirmModal
