@@ -7,8 +7,10 @@ import {
   screen,
   Tray,
 } from 'electron';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 
 type WindowMode = 'hud' | 'deck';
@@ -33,6 +35,7 @@ const HUD_HEIGHT = 60;
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let bridgeProcess: ChildProcess | null = null;
 let isQuitting = false;
 let currentMode: WindowMode = 'deck';
 let currentAlwaysOnTop = true;
@@ -439,6 +442,69 @@ function registerIpcHandlers(): void {
   });
 }
 
+function isPortOpen(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = new net.Socket();
+    sock.setTimeout(400);
+    sock.once('connect', () => {
+      sock.destroy();
+      resolve(true);
+    });
+    sock.once('timeout', () => {
+      sock.destroy();
+      resolve(false);
+    });
+    sock.once('error', () => {
+      sock.destroy();
+      resolve(false);
+    });
+    sock.connect(port, host);
+  });
+}
+
+async function startLocalBridgeIfNeeded(): Promise<void> {
+  if (bridgeProcess && !bridgeProcess.killed) return;
+  const alreadyRunning = await isPortOpen('127.0.0.1', 8765);
+  if (alreadyRunning) return;
+
+  const pythonCandidates = [
+    'D:\\Projects\\Blender-AI-Deck\\.venv\\Scripts\\python.exe',
+    'D:\\MonoScreen\\.venv\\Scripts\\python.exe',
+  ];
+  const scriptCandidates = [
+    'D:\\Projects\\Blender-AI-Deck\\bridge\\bridge_server.py',
+    path.join(app.getAppPath(), '..', 'bridge', 'bridge_server.py'),
+  ];
+
+  const pythonExe = pythonCandidates.find((p) => fsSync.existsSync(p));
+  const scriptPath = scriptCandidates.find((p) => fsSync.existsSync(p));
+  if (!pythonExe || !scriptPath) return;
+
+  try {
+    bridgeProcess = spawn(pythonExe, [scriptPath], {
+      windowsHide: true,
+      stdio: 'ignore',
+      detached: false,
+    });
+    bridgeProcess.on('exit', () => {
+      bridgeProcess = null;
+    });
+  } catch {
+    bridgeProcess = null;
+  }
+}
+
+function stopLocalBridge(): void {
+  if (bridgeProcess && !bridgeProcess.killed) {
+    try {
+      bridgeProcess.kill();
+    } catch {
+      // Ignore
+    }
+  }
+  bridgeProcess = null;
+}
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
@@ -453,6 +519,7 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(() => {
     registerIpcHandlers();
+    void startLocalBridgeIfNeeded();
     createMainWindow();
     createTray();
   });
@@ -460,6 +527,7 @@ if (!gotSingleInstanceLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     saveWindowState();
+    stopLocalBridge();
   });
 
   app.on('window-all-closed', () => {
